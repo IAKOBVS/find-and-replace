@@ -49,6 +49,7 @@ static unsigned short cached_cols;
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 restore_terminal(void)
@@ -78,6 +79,7 @@ restore_terminal(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 handle_signal(int sig)
@@ -102,6 +104,7 @@ handle_signal(int sig)
  *   Only the terminal-size cache state is modified.
  * @par Threading and Reentrancy:
  *   Async signal handler; only sig_atomic_t state is written.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 handle_winch(int sig)
@@ -125,6 +128,7 @@ handle_winch(int sig)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_clear_screen(void)
@@ -149,6 +153,7 @@ term_clear_screen(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_home(void)
@@ -173,6 +178,7 @@ term_home(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_clear_and_home(void)
@@ -196,6 +202,7 @@ term_clear_and_home(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_clear_line_end(void)
@@ -220,6 +227,7 @@ term_clear_line_end(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_clear_down(void)
@@ -244,6 +252,7 @@ term_clear_down(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_show_cursor(void)
@@ -268,6 +277,7 @@ term_show_cursor(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_hide_cursor(void)
@@ -294,6 +304,7 @@ term_hide_cursor(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 term_move_cursor(size_t line, size_t col)
@@ -322,6 +333,7 @@ term_move_cursor(size_t line, size_t col)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 setup_terminal(void)
@@ -376,6 +388,7 @@ setup_terminal(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static unsigned short
 get_terminal_cols(void)
@@ -422,6 +435,7 @@ get_terminal_cols(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 interactive_compile_include_exclude(const char *include, size_t include_len,
@@ -481,6 +495,7 @@ interactive_compile_include_exclude(const char *include, size_t include_len,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 interactive_file_pass(const file_ty *R file, const jstr_ty *R files_buf)
@@ -519,6 +534,7 @@ interactive_file_pass(const file_ty *R file, const jstr_ty *R files_buf)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 parse_interactive_flags(const char *flags, size_t len)
@@ -584,6 +600,7 @@ parse_interactive_flags(const char *flags, size_t len)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static unsigned short
 get_terminal_rows(void)
@@ -619,6 +636,7 @@ get_terminal_rows(void)
  *   Only the terminal-size cache is modified.
  * @par Threading and Reentrancy:
  *   Stage C only; the dirty flag is signal-safe.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 refresh_terminal_size(void)
@@ -674,6 +692,7 @@ static const field_info_ty field_info_table[FIELD_COUNT] = {
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ty *
 field_buf(jstr_ty *R find_buf, jstr_ty *R rplc_buf, jstr_ty *R flags_buf,
@@ -710,6 +729,7 @@ field_buf(jstr_ty *R find_buf, jstr_ty *R rplc_buf, jstr_ty *R flags_buf,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 field_affects_recompile(size_t field)
@@ -739,6 +759,7 @@ field_affects_recompile(size_t field)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 jstr_unescape_copy(jstr_ty *R dst, const jstr_ty *R src)
@@ -768,6 +789,7 @@ jstr_unescape_copy(jstr_ty *R dst, const jstr_ty *R src)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 confirm_render_field(const field_info_ty *info, const jstr_ty *buf, int is_active)
@@ -800,6 +822,7 @@ confirm_render_field(const field_info_ty *info, const jstr_ty *buf, int is_activ
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static confirm_key_ty
 confirm_read_key(char *out_char)
@@ -913,6 +936,7 @@ confirm_read_key(char *out_char)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static confirm_key_ty
 confirm_read_key_timeout(char *out_char, int timeout_ms)
@@ -943,6 +967,7 @@ confirm_read_key_timeout(char *out_char, int timeout_ms)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static long long
 grep_now_ms(void)
@@ -968,6 +993,7 @@ grep_now_ms(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static long long
 grep_now_us(void)
@@ -998,6 +1024,7 @@ static char last_err_buf[256];
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 render_tui_header_and_stats(size_t start_control_line, size_t total_matches, size_t files_matched)
@@ -1077,6 +1104,7 @@ static const grep_field_info_ty grep_field_info_table[GREP_FIELD_COUNT] = {
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ty *
 grep_field_buf(jstr_ty *R find_buf, jstr_ty *R files_buf, jstr_ty *R include_buf, jstr_ty *R exclude_buf, size_t field)
@@ -1107,6 +1135,7 @@ grep_field_buf(jstr_ty *R find_buf, jstr_ty *R files_buf, jstr_ty *R include_buf
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 grep_field_affects_recompile(size_t field)
@@ -1138,6 +1167,7 @@ grep_field_affects_recompile(size_t field)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 grep_print_line(const grep_line_ty *gl, int is_selected, unsigned short cols)
@@ -1193,6 +1223,7 @@ grep_print_line(const grep_line_ty *gl, int is_selected, unsigned short cols)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 grep_match_cap(void)
@@ -1217,6 +1248,7 @@ grep_match_cap(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 grep_emit_selected(void)
@@ -1251,6 +1283,24 @@ typedef struct grep_retire_node_ty {
 
 static grep_retire_node_ty *grep_retire_pending;
 
+/**
+ * @brief retire_node_alloc: retire node alloc.
+ *
+ * Implements retire node alloc for find-and-replace as declared in this module.
+ *
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @param worker Implements retire node alloc for find-and-replace as declared in this module.
+ *
+ * @return grep_retire_node_ty * Function result.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @par Threading and Reentrancy:
+ *   Thread-safety follows module ownership; unless explicitly synchronized, callers must serialize shared state.
+ *
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ * @anchor spec_retire_node_alloc
+ */
 static grep_retire_node_ty *
 retire_node_alloc(size_t worker)
 {
@@ -1279,6 +1329,7 @@ retire_node_alloc(size_t worker)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 grep_retire_flush(void)
@@ -1313,6 +1364,7 @@ grep_retire_flush(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 grep_lines_discard(size_t worker, grep_lines_ty *R lines)
@@ -1359,6 +1411,7 @@ grep_lines_discard(size_t worker, grep_lines_ty *R lines)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 grep_lines_reserve(grep_lines_ty *R lines, size_t extra)
@@ -1373,6 +1426,30 @@ grep_lines_reserve(grep_lines_ty *R lines, size_t extra)
 		jstr_errdie("%s", "Out of memory.\n");
 	lines->data = tmp;
 	lines->cap = cap;
+}
+
+/**
+ * @anchor spec_grep_msg_release_terminal
+ * @brief Release one D batch message back to its owning worker.
+ *
+ * @details This function is part of the terminal.c contract. It reads only
+ *          the inputs named below and writes only the documented outputs.
+ *          Failures never leave a partially published queue item, file, or result.
+ * @pre The owning module is initialized and all documented preconditions hold.
+ * @param worker zero-based D worker index.
+ * @param msg owned batch message to release.
+ * @post On success, the message is returned to the worker or freed on failure.
+ * @par Side Effects:
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
+ * @par Threading and Reentrancy:
+ *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static void
+grep_msg_release(size_t worker, far_grep_msg_ty *msg)
+{
+	if (pipeline_grep_msg_return_try_send(worker, msg) != 0)
+		free(msg);
 }
 
 /**
@@ -1394,13 +1471,25 @@ grep_lines_reserve(grep_lines_ty *R lines, size_t extra)
  * @par Threading and Reentrancy:
  *   Stage C only.
  */
-static void
-grep_msg_release(size_t worker, far_grep_msg_ty *msg)
-{
-	if (pipeline_grep_msg_return_try_send(worker, msg) != 0)
-		free(msg);
-}
-
+/**
+ * @brief grep_lines_append_batch: grep lines append batch.
+ *
+ * Implements grep lines append batch for find-and-replace as declared in this module.
+ *
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @param lines Implements grep lines append batch for find-and-replace as declared in this module.
+ * @param src Implements grep lines append batch for find-and-replace as declared in this module.
+ * @param n Implements grep lines append batch for find-and-replace as declared in this module.
+ *
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @par Threading and Reentrancy:
+ *   Thread-safety follows module ownership; unless explicitly synchronized, callers must serialize shared state.
+ *
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ * @anchor spec_grep_lines_append_batch_impl
+ */
 static void
 grep_lines_append_batch(grep_lines_ty *R lines, const grep_line_ty *R src, size_t n)
 {
@@ -1426,6 +1515,7 @@ grep_lines_append_batch(grep_lines_ty *R lines, const grep_line_ty *R src, size_
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static char *
 grep_dup(const jstr_ty *R buf)
@@ -1462,6 +1552,7 @@ grep_dup(const jstr_ty *R buf)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 grep_send_cfg(grep_cfg_kind_ty kind, unsigned long gen, size_t limit,
@@ -1519,6 +1610,7 @@ grep_send_cfg(grep_cfg_kind_ty kind, unsigned long gen, size_t limit,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 grep_interactive_loop(jstr_twoway_ty *R t,
@@ -1957,6 +2049,7 @@ grep_interactive_loop(jstr_twoway_ty *R t,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 confirm_interactive_loop(jstr_twoway_ty *R t,
@@ -2299,6 +2392,7 @@ done:
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 terminal_active(void)
@@ -2322,6 +2416,7 @@ terminal_active(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 unsigned short
 terminal_cols(void)
@@ -2346,6 +2441,7 @@ terminal_cols(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 unsigned short
 terminal_rows(void)
@@ -2370,6 +2466,7 @@ terminal_rows(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 ui_drain_root(root_ctx_ty *R root)
@@ -2406,6 +2503,7 @@ ui_drain_root(root_ctx_ty *R root)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_thread_ret_ty
 terminal_ui_thread(void *arg)

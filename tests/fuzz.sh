@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fuzz test: runs find-and-replace with randomish inputs, checks for crashes.
+# Fuzz test: runs find-and-replace with deterministic seeded inputs, checks for crashes.
 # Iterations run in parallel (capped at FUZZ_MAX_JOBS).
 
 PROG_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,23 +9,39 @@ ncpu() { nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4; }
 _cpu=$(ncpu)
 FUZZ_MAX_JOBS=${FAR_FUZZ_MAX_JOBS:-$((_cpu * 2))}
 [ "$FUZZ_MAX_JOBS" -ge 1 ] || FUZZ_MAX_JOBS=1
+FAR_FUZZ_SEED=${FAR_FUZZ_SEED:-123456789}
+case "$FAR_FUZZ_SEED" in
+	''|*[!0-9]*) echo "FAR_FUZZ_SEED must be a nonnegative integer" >&2; exit 2 ;;
+esac
 
 td=$(mktemp -d)
 trap 'rm -rf "$td"' EXIT
 
 randstr() {
-	LC_ALL=C tr -dc 'A-Za-z0-9 \t\n_+*?.[(){}|^$\\-/'"'"'"' < /dev/urandom 2>/dev/null \
-		| head -c "$1"
+	python3 -c '
+import sys
+length = int(sys.argv[1])
+state = int(sys.argv[2]) & 0xffffffff
+if state == 0:
+	state = 0x9e3779b9
+alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 \t_+*?.[(){}|^$\\-/\""
+for _ in range(length):
+	state ^= (state << 13) & 0xffffffff
+	state ^= state >> 17
+	state ^= (state << 5) & 0xffffffff
+	sys.stdout.write(alphabet[state % len(alphabet)])
+' "$1" "$2"
 }
 
 run_one() {
 	local i=$1 td=$2 PROG=$3
 	local itd="$td/$i"
 	mkdir -p "$itd"
-	local find rplc input flags rc
-	find=$(randstr $(( (i % 47) + 1 )))
-	rplc=$(randstr $(( (i % 31) + 1 )))
-	input=$(randstr $(( (i % 199) + 1 )))
+	local find rplc input flags rc base
+	base=$(( FAR_FUZZ_SEED + i * 1009 ))
+	find=$(randstr $(( (i % 47) + 1 )) $(( base + 1 )))
+	rplc=$(randstr $(( (i % 31) + 1 )) $(( base + 2 )))
+	input=$(randstr $(( (i % 199) + 1 )) $(( base + 3 )))
 
 	case $((i % 16)) in
 		0) flags='' ;;
@@ -98,7 +114,7 @@ run_one() {
 	echo "OK" > "$itd/result"
 }
 
-printf '\n=== fuzz tests (%d iterations, %d jobs) ===\n\n' "$N" "$FUZZ_MAX_JOBS"
+printf '\n=== fuzz tests (%d iterations, %d jobs, seed %s) ===\n\n' "$N" "$FUZZ_MAX_JOBS" "$FAR_FUZZ_SEED"
 
 launched=""
 count=0

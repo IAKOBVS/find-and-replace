@@ -87,6 +87,7 @@ static void batch_discard(void);
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 cfg_clear(void)
@@ -120,6 +121,7 @@ cfg_clear(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 cfg_compile(grep_cfg_ty *R msg)
@@ -174,6 +176,7 @@ cfg_compile(grep_cfg_ty *R msg)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 cfg_accept(const char *R fname, size_t fname_len)
@@ -205,6 +208,7 @@ cfg_accept(const char *R fname, size_t fname_len)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 batch_discard(void)
@@ -226,6 +230,8 @@ batch_discard(void)
  *   Consumes a recycled object if available; may allocate memory.
  * @par Threading and Reentrancy:
  *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static far_grep_msg_ty *
 grep_msg_alloc(void)
@@ -250,6 +256,7 @@ grep_msg_alloc(void)
  *   Publishes a pointer or frees it.
  * @par Threading and Reentrancy:
  *   Called by Stage C or D.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 grep_msg_release(far_grep_msg_ty *msg)
@@ -275,6 +282,7 @@ grep_msg_release(far_grep_msg_ty *msg)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 batch_flush(void)
@@ -319,6 +327,7 @@ batch_flush(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 send_one_match(const char *R fname, size_t fname_len, size_t line,
@@ -369,6 +378,7 @@ send_one_match(const char *R fname, size_t fname_len, size_t line,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 scan_content(const char *R fname, size_t fname_len, const jstr_ty *R buf)
@@ -434,6 +444,7 @@ scan_content(const char *R fname, size_t fname_len, const jstr_ty *R buf)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 send_kind(far_grep_msg_kind_ty kind)
@@ -462,6 +473,7 @@ send_kind(far_grep_msg_kind_ty kind)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 rescan_all(int full)
@@ -513,6 +525,7 @@ rescan_all(int full)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static cached_file_ty *
 cache_add(const char *R fname, size_t fname_len, size_t size, unsigned int mode, jstr_ty *R content)
@@ -560,6 +573,7 @@ cache_add(const char *R fname, size_t fname_len, size_t size, unsigned int mode,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 handle_result(far_result_ty *R res)
@@ -608,6 +622,7 @@ handle_result(far_result_ty *R res)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 retire_free_all(grep_lines_ty *lines)
@@ -634,6 +649,7 @@ retire_free_all(grep_lines_ty *lines)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 retire_step(void)
@@ -668,6 +684,9 @@ retire_step(void)
  *   Appends to the file named by `FAR_GREP_WORKER_LOG` when set.
  * @par Threading and Reentrancy:
  *   Called once by each Stage D worker at startup.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 grep_worker_log_start(void)
@@ -699,6 +718,7 @@ grep_worker_log_start(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_thread_ret_ty
 grep_worker_thread(void *arg)

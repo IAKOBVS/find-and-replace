@@ -247,6 +247,19 @@ t_pipeline_lifecycle_unit() {
 	fi
 }
 
+t_pipeline_tsan_stress() {
+	td=$1
+	if [ ! -x "$TEST_BIN_DIR/tsan_stress" ]; then
+		echo "FAIL: tests/pipeline/tsan_stress missing (run make)" > "$td/result"
+		return
+	fi
+	if "$TEST_BIN_DIR/tsan_stress" 8 > "$td/out" 2>&1; then
+		echo PASS > "$td/result"
+	else
+		echo "FAIL: tsan stress: $(cat "$td/out")" > "$td/result"
+	fi
+}
+
 t_pipeline_find_longer_than_file() {
 	td=$1; mkdir -p "$td/sub"
 	printf 'a\n' > "$td/sub/f"
@@ -364,6 +377,7 @@ t_pipeline_stdout_write_error
 t_pipeline_stderr_write_error
 t_pipeline_l_write_error
 t_pipeline_lifecycle_unit
+t_pipeline_tsan_stress
 t_pipeline_find_longer_than_file
 t_pipeline_binary_skip
 t_pipeline_grep_regex_recursive

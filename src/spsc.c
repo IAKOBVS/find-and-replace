@@ -26,6 +26,7 @@
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 spsc_backoff(unsigned int *spin)
@@ -60,6 +61,7 @@ spsc_backoff(unsigned int *spin)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 spsc_chan_init(spsc_chan_ty *c, void **slots, size_t cap)
@@ -93,6 +95,7 @@ spsc_chan_init(spsc_chan_ty *c, void **slots, size_t cap)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 spsc_chan_ty *
 spsc_chan_new(size_t cap)
@@ -137,6 +140,7 @@ err:
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 spsc_chan_free(spsc_chan_ty *c)
@@ -166,6 +170,7 @@ spsc_chan_free(spsc_chan_ty *c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 spsc_chan_send(spsc_chan_ty *c, void *v)
@@ -203,6 +208,7 @@ spsc_chan_send(spsc_chan_ty *c, void *v)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 spsc_chan_try_send(spsc_chan_ty *c, void *v)
@@ -234,6 +240,8 @@ spsc_chan_try_send(spsc_chan_ty *c, void *v)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @return void * Function result.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void *
 spsc_chan_recv(spsc_chan_ty *c)
@@ -269,6 +277,8 @@ spsc_chan_recv(spsc_chan_ty *c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @return void * Function result.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void *
 spsc_chan_try_recv(spsc_chan_ty *c)
@@ -298,6 +308,7 @@ spsc_chan_try_recv(spsc_chan_ty *c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 spsc_chan_close(spsc_chan_ty *c)
@@ -322,6 +333,7 @@ spsc_chan_close(spsc_chan_ty *c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any thread; each channel enforces the single-producer/single-consumer discipline.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 spsc_chan_is_closed(spsc_chan_ty *c)

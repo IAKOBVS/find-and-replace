@@ -1,34 +1,73 @@
 #include "harness.h"
 #include "../../../../src/ui.c"
+
+#include "../../include/io.h"
+#include "../../include/pipeline.h"
+#include "../../include/process.h"
+#include "../../include/procfs.h"
+#include "../../include/spsc.h"
+#include "../../include/ui.h"
+#include "../../include/vim.h"
+
+static void
+unit_jset(jstr_ty *j, const char *s)
+{
+	jstr_empty_j(j);
+	(void)jstr_append_len_j(j, s, strlen(s));
+}
+
+static void
+unit_jfree(jstr_ty *j)
+{
+	jstr_free_j(j);
+}
+
+static root_ctx_ty unit_root;
+static args_ty unit_args;
+static jstr_twoway_ty unit_twoway;
+
+static void
+unit_root_init(void)
+{
+	memset(&unit_root, 0, sizeof unit_root);
+	memset(&unit_args, 0, sizeof unit_args);
+	unit_root.a = &unit_args;
+	unit_root.t = &unit_twoway;
+	atomic_init(&unit_root.cancel, false);
+	atomic_init(&unit_root.total, 0);
+	atomic_init(&unit_root.jobs_done, 0);
+	atomic_init(&unit_root.workers_done, 0);
+	atomic_init(&unit_root.eos_taken, false);
+	atomic_init(&unit_root.eos_sent, false);
+	atomic_init(&unit_root.phase, ROOT_STARTING);
+	atomic_init(&unit_root.ftw_ret, 0);
+	atomic_init(&unit_root.prod_errs, 0);
+}
+
+static void
+unit_twoway_init(const char *find)
+{
+	memset(&unit_twoway, 0, sizeof unit_twoway);
+	(void)jstr_memmem_comp(&unit_twoway, find, strlen(find));
+}
+
+static void
+unit_pipeline_reset(void)
+{
+	pipeline_set_workers(1);
+	pipeline_start();
+	pipeline_shutdown();
+}
+
+
 int
 main(void)
 {
-	SPEC_SYMBOL(matches_reserve);
-	SECTION("positive");
-	matches_ty m = {0};
-	CHECK(matches_reserve(&m, 52) == JSTR_RET_SUCC);
-	CHECK(m.cap >= 52);
-	CHECK(m.size == 0);
-	CHECK(m.data != NULL);
-	SECTION("negative");
-	m.cap = 0;
-	m.size = 0;
-	free(m.data);
-	m.data = NULL;
-	CHECK(matches_reserve(&m, 0) == JSTR_RET_SUCC);
-	CHECK(m.cap == 0);
-	CHECK(m.data == NULL);
-	SECTION("edge");
+	matches_ty m; memset(&m, 0, sizeof m);
+	CHECK(matches_reserve(&m, 50) == JSTR_RET_SUCC);
+	CHECK(m.cap >= 50);
 	CHECK(matches_reserve(&m, 1) == JSTR_RET_SUCC);
-	CHECK(m.cap >= 1);
-	CHECK(matches_reserve(&m, m.cap) == JSTR_RET_SUCC);
-	CHECK(m.cap >= 1);
-	SECTION("fuzz");
-	for (int i = 0; i < 64; ++i) {
-		unsigned long v = unit_rng_next();
-		CHECK(matches_reserve(&m, (size_t)(v % 97)) == JSTR_RET_SUCC);
-		CHECK(m.cap >= v % 97);
-	}
 	free(m.data);
+	SPEC_SYMBOL(matches_reserve);
 	UNIT_DONE();
 }

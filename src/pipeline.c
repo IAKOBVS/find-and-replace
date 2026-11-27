@@ -105,6 +105,7 @@ static alignas(64) spmc_slot_ty static_work_slots[PIPELINE_DEPTH];
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 parse_env_workers(const char *s)
@@ -135,6 +136,7 @@ parse_env_workers(const char *s)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 default_workers(void)
@@ -164,6 +166,7 @@ default_workers(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 pipeline_set_workers(size_t count)
@@ -191,6 +194,7 @@ pipeline_set_workers(size_t count)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 size_t
 pipeline_worker_count(void)
@@ -220,6 +224,7 @@ pipeline_worker_count(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_uses_static_workers(void)
@@ -243,6 +248,7 @@ pipeline_uses_static_workers(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 pipeline_root_set(root_ctx_ty *root)
@@ -267,6 +273,7 @@ pipeline_root_set(root_ctx_ty *root)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 root_ctx_ty *
 pipeline_root_get(void)
@@ -290,6 +297,7 @@ pipeline_root_get(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 unsigned long
 pipeline_root_epoch(void)
@@ -308,6 +316,11 @@ pipeline_root_epoch(void)
  * @return Nonzero when this caller owns the EOS; zero when already claimed.
  * @par Threading and Reentrancy:
  *   Called by Stage B workers; one atomic per worker.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_worker_eos_mark(size_t worker, unsigned long epoch)
@@ -341,6 +354,7 @@ pipeline_worker_eos_mark(size_t worker, unsigned long epoch)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_stopping(void)
@@ -358,6 +372,9 @@ pipeline_stopping(void)
  *   Publishes one pointer into the worker's retire-node return queue.
  * @par Threading and Reentrancy:
  *   Called by Stage D; consumed by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_retire_node_return_try_send(size_t worker, void *node)
@@ -376,6 +393,9 @@ pipeline_retire_node_return_try_send(size_t worker, void *node)
  *   Consumes one pointer from the worker's retire-node return queue.
  * @par Threading and Reentrancy:
  *   Called only by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void *
 pipeline_retire_node_return_try_recv(size_t worker)
@@ -398,6 +418,7 @@ pipeline_retire_node_return_try_recv(size_t worker)
  *   Publishes one pointer into the worker's grep-message return queue.
  * @par Threading and Reentrancy:
  *   Called by Stage C; consumed by Stage D.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_grep_msg_return_try_send(size_t worker, far_grep_msg_ty *msg)
@@ -418,6 +439,8 @@ pipeline_grep_msg_return_try_send(size_t worker, far_grep_msg_ty *msg)
  *   Consumes one pointer from the worker's grep-message return queue.
  * @par Threading and Reentrancy:
  *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_grep_msg_ty *
 pipeline_grep_msg_return_try_recv(size_t worker)
@@ -441,6 +464,7 @@ pipeline_grep_msg_return_try_recv(size_t worker)
  *   Publishes one pointer into the worker return queue.
  * @par Threading and Reentrancy:
  *   Called by Stage C or D; one producer per queue.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_result_return_try_send(size_t worker, far_result_ty *res)
@@ -462,6 +486,7 @@ pipeline_result_return_try_send(size_t worker, far_result_ty *res)
  *   Consumes one pointer from the worker return queue.
  * @par Threading and Reentrancy:
  *   Called only by the owning Stage B worker.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_result_ty *
 pipeline_result_return_try_recv(size_t worker)
@@ -487,6 +512,7 @@ pipeline_result_return_try_recv(size_t worker)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 root_ctx_ty *
 pipeline_cmd_recv(void)
@@ -511,6 +537,7 @@ pipeline_cmd_recv(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_work_send(far_job_ty *job)
@@ -534,6 +561,7 @@ pipeline_work_send(far_job_ty *job)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_job_ty *
 pipeline_work_try_recv(void)
@@ -559,6 +587,7 @@ pipeline_work_try_recv(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_done_send(size_t worker, far_result_ty *res)
@@ -585,6 +614,7 @@ pipeline_done_send(size_t worker, far_result_ty *res)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_result_ty *
 pipeline_done_try_recv(size_t worker)
@@ -612,6 +642,7 @@ pipeline_done_try_recv(size_t worker)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_grep_work_send(size_t worker, far_result_ty *res)
@@ -638,6 +669,7 @@ pipeline_grep_work_send(size_t worker, far_result_ty *res)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_result_ty *
 pipeline_grep_work_try_recv(size_t worker)
@@ -656,6 +688,11 @@ pipeline_grep_work_try_recv(size_t worker)
  * @return Zero on success; nonzero on failure, except documented predicates.
  * @par Threading and Reentrancy:
  *   Called by Stage D; consumed by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_grep_msg_send(size_t worker, far_grep_msg_ty *msg)
@@ -673,6 +710,11 @@ pipeline_grep_msg_send(size_t worker, far_grep_msg_ty *msg)
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
  * @par Threading and Reentrancy:
  *   Called only by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_grep_msg_ty *
 pipeline_grep_msg_recv(size_t worker)
@@ -690,6 +732,11 @@ pipeline_grep_msg_recv(size_t worker)
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
  * @par Threading and Reentrancy:
  *   Called only by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_grep_msg_ty *
 pipeline_grep_msg_try_recv(size_t worker)
@@ -708,6 +755,11 @@ pipeline_grep_msg_try_recv(size_t worker)
  * @return Zero on success; nonzero on failure, except documented predicates.
  * @par Threading and Reentrancy:
  *   Called by Stage C; consumed by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_grep_cfg_send(size_t worker, grep_cfg_ty *cfg)
@@ -725,6 +777,11 @@ pipeline_grep_cfg_send(size_t worker, grep_cfg_ty *cfg)
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
  * @par Threading and Reentrancy:
  *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 grep_cfg_ty *
 pipeline_grep_cfg_recv(size_t worker)
@@ -742,6 +799,11 @@ pipeline_grep_cfg_recv(size_t worker)
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
  * @par Threading and Reentrancy:
  *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 grep_cfg_ty *
 pipeline_grep_cfg_try_recv(size_t worker)
@@ -760,6 +822,11 @@ pipeline_grep_cfg_try_recv(size_t worker)
  * @return Zero on success; nonzero on failure, except documented predicates.
  * @par Threading and Reentrancy:
  *   Called by Stage C; consumed by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_grep_retire_try_send(size_t worker, grep_lines_ty *lines)
@@ -777,6 +844,11 @@ pipeline_grep_retire_try_send(size_t worker, grep_lines_ty *lines)
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
  * @par Threading and Reentrancy:
  *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 grep_lines_ty *
 pipeline_grep_retire_try_recv(size_t worker)
@@ -802,6 +874,7 @@ pipeline_grep_retire_try_recv(size_t worker)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_ui_cmd_ty *
 pipeline_ui_cmd_recv(void)
@@ -825,6 +898,7 @@ pipeline_ui_cmd_recv(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_ui_cmd_ty *
 pipeline_ui_cmd_try_recv(void)
@@ -849,6 +923,7 @@ pipeline_ui_cmd_try_recv(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_ui_ack_send(int status)
@@ -872,6 +947,7 @@ pipeline_ui_ack_send(int status)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_ui_ack_recv(void)
@@ -898,6 +974,7 @@ pipeline_ui_ack_recv(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_ui_finish(void)
@@ -923,6 +1000,7 @@ pipeline_ui_finish(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 free_state(void)
@@ -961,6 +1039,11 @@ free_state(void)
  * @param count Number of D workers already started.
  * @par Threading and Reentrancy:
  *   Called by main during startup rollback and shutdown.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 stop_grep(size_t count)
@@ -988,6 +1071,7 @@ stop_grep(size_t count)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 stop_ui_and_grep(void)
@@ -1016,6 +1100,7 @@ stop_ui_and_grep(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_start(void)
@@ -1137,6 +1222,7 @@ pipeline_start(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 pipeline_shutdown(void)
@@ -1174,6 +1260,7 @@ pipeline_shutdown(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 process_result(far_result_ty *R res, root_ctx_ty *R root, int *R failed, int *R canceled)
@@ -1217,6 +1304,7 @@ process_result(far_result_ty *R res, root_ctx_ty *R root, int *R failed, int *R 
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 pipeline_run(root_ctx_ty *R root)

@@ -21,6 +21,7 @@
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B or main; filesystem operations are independent.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 JSTR_FUNC
 jstr_ret_ty
@@ -48,6 +49,7 @@ xstat(const char *R file, struct stat *R buf)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B or main; filesystem operations are independent.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 file_exists(const char *R fname)
@@ -75,6 +77,7 @@ file_exists(const char *R fname)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B or main; filesystem operations are independent.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 io_write_inplace_backup(const jstr_ty *R buf, const char *R fname, size_t fname_len, const struct stat *st)
@@ -117,6 +120,7 @@ out:
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B or main; filesystem operations are independent.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 io_write_inplace_temp(const jstr_ty *R buf, const char *R fname, size_t fname_len)

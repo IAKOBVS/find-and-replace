@@ -73,6 +73,7 @@ static int capture_selected;
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 ui_replaced_buf(const char *R data, size_t size)
@@ -100,6 +101,7 @@ ui_replaced_buf(const char *R data, size_t size)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 ui_report_changed(const char *R fname, size_t fname_len)
@@ -138,6 +140,7 @@ ui_report_changed(const char *R fname, size_t fname_len)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 ui_append(jstr_ty *R out, const char *R data, size_t size)
@@ -165,6 +168,7 @@ ui_append(jstr_ty *R out, const char *R data, size_t size)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 ui_append_char(jstr_ty *R out, char c)
@@ -192,6 +196,7 @@ ui_append_char(jstr_ty *R out, char c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 ui_append_line_number(jstr_ty *R out, size_t val)
@@ -222,6 +227,7 @@ ui_append_line_number(jstr_ty *R out, size_t val)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static inline void
 render_append(const char *R data, size_t size)
@@ -245,6 +251,7 @@ render_append(const char *R data, size_t size)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static inline void
 render_append_char(char c)
@@ -268,6 +275,7 @@ render_append_char(char c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static inline void
 render_append_size(size_t val)
@@ -287,6 +295,7 @@ render_append_size(size_t val)
  *   Only the optional log file is modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 preview_scan_log(void)
@@ -313,6 +322,7 @@ preview_scan_log(void)
  *   Only the preview cache is modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 preview_cache_reset(void)
@@ -335,6 +345,7 @@ preview_cache_reset(void)
  *   Only the preview cache is modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 preview_cache_push_line(void)
@@ -379,6 +390,7 @@ preview_cache_push_line(void)
  *   Only the preview cache and documented global state are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_preview_capture_begin(void)
@@ -409,6 +421,7 @@ ui_preview_capture_begin(void)
  *   Only the preview cache and documented global state are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_preview_capture_end(size_t total_matches, size_t files_matched)
@@ -438,6 +451,7 @@ ui_preview_capture_end(size_t total_matches, size_t files_matched)
  *   None.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 ui_preview_cache_covers(size_t scroll_offset, size_t max_preview_lines)
@@ -463,6 +477,7 @@ ui_preview_cache_covers(size_t scroll_offset, size_t max_preview_lines)
  *   Only documented global state is modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_preview_cache_clear(void)
@@ -485,6 +500,7 @@ ui_preview_cache_clear(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static inline void
 render_flush(void)
@@ -520,6 +536,7 @@ render_flush(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static inline void
 render_diff_line_chars(const char *R s, size_t len, unsigned short cols, unsigned short *R col_ptr)
@@ -568,6 +585,7 @@ render_diff_line_chars(const char *R s, size_t len, unsigned short cols, unsigne
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 ui_format_grep_line(jstr_ty *R out, const char *R fname, size_t fname_len,
@@ -617,6 +635,7 @@ err:
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 ui_result(far_result_ty *R res, const args_ty *R a)
@@ -678,6 +697,7 @@ ui_result(far_result_ty *R res, const args_ty *R a)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_result_free(far_result_ty *R res)
@@ -713,6 +733,7 @@ ui_result_free(far_result_ty *R res)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_grep_line(const char *R fname, size_t fname_len, size_t line,
@@ -753,6 +774,7 @@ ui_grep_line(const char *R fname, size_t fname_len, size_t line,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 ui_ok(void)
@@ -779,6 +801,7 @@ ui_ok(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 matches_reserve(matches_ty *R matches, size_t required_cap)
@@ -816,6 +839,7 @@ matches_reserve(matches_ty *R matches, size_t required_cap)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 match_pushback(matches_ty *R matches,
@@ -851,6 +875,7 @@ match_pushback(matches_ty *R matches,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 get_free_ram_size(void)
@@ -906,6 +931,7 @@ get_free_ram_size(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 get_file_cache_max(void)
@@ -940,6 +966,7 @@ get_file_cache_max(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_file_pushback(files_ty *files,
@@ -993,6 +1020,7 @@ ui_file_pushback(files_ty *files,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 line_get_start(const char *R data, size_t size, size_t idx)
@@ -1025,6 +1053,7 @@ line_get_start(const char *R data, size_t size, size_t idx)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 line_get_end(const char *R data, size_t size, size_t idx)
@@ -1060,6 +1089,7 @@ typedef struct line_counter_ty {
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 line_counter_init(line_counter_ty *st, const char *R data)
@@ -1087,6 +1117,7 @@ line_counter_init(line_counter_ty *st, const char *R data)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 line_counter_get(line_counter_ty *st, size_t idx)
@@ -1125,6 +1156,7 @@ line_counter_get(line_counter_ty *st, size_t idx)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 match_line_end(const char *R data, size_t size, size_t start, size_t end)
@@ -1151,6 +1183,7 @@ match_line_end(const char *R data, size_t size, size_t start, size_t end)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 unsigned short
 ui_size_t_width(size_t val)
@@ -1182,6 +1215,7 @@ ui_size_t_width(size_t val)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_print_size_t(size_t val)
@@ -1225,6 +1259,7 @@ ui_print_size_t(size_t val)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 print_line_prefix(const char *R fname, size_t fname_len, size_t line, int is_selected,
@@ -1272,6 +1307,7 @@ print_line_prefix(const char *R fname, size_t fname_len, size_t line, int is_sel
  *   Only stdout and the UI render buffer are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_preview_cache_render(size_t scroll_offset, size_t selected_line,
@@ -1323,6 +1359,7 @@ ui_preview_cache_render(size_t scroll_offset, size_t selected_line,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 ui_print_diff_line_chars(const char *s, size_t len, unsigned short cols, unsigned short *col_ptr)
@@ -1385,6 +1422,7 @@ ui_print_diff_line_chars(const char *s, size_t len, unsigned short cols, unsigne
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 print_diff_lines(const char *R data, size_t len, const range_ty *ranges, size_t num_ranges,
@@ -1584,6 +1622,7 @@ print_diff_lines(const char *R data, size_t len, const range_ty *ranges, size_t 
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 confirm_scan_regex_matches(const jstr_ty *R buf, size_t find_len, size_t match_budget)
@@ -1670,6 +1709,7 @@ confirm_scan_regex_matches(const jstr_ty *R buf, size_t find_len, size_t match_b
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 confirm_scan_fixed_matches(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char *R find, size_t find_len, size_t match_budget)
@@ -1712,6 +1752,7 @@ confirm_scan_fixed_matches(const jstr_twoway_ty *R t, const jstr_ty *R buf, cons
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 ranges_reserve(ranges_ty *ranges, size_t required_size)
@@ -1755,6 +1796,7 @@ ranges_reserve(ranges_ty *ranges, size_t required_size)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only; D may call ui_result_free on owned results.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 ui_scan_file(const jstr_twoway_ty *R t,

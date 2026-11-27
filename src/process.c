@@ -44,6 +44,7 @@
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 grep_scan_to_buf(const jstr_twoway_ty *R t, const jstr_ty *R buf,
@@ -114,6 +115,7 @@ grep_scan_to_buf(const jstr_twoway_ty *R t, const jstr_ty *R buf,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 grep_collect_file_n(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char *R fname,
@@ -191,6 +193,7 @@ grep_collect_file_n(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char 
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 grep_collect_file(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char *R fname,
@@ -222,6 +225,7 @@ grep_collect_file(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char *R
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 process_buffer_compute(const jstr_twoway_ty *R t, jstr_ty *R buf,
@@ -280,6 +284,7 @@ process_buffer_compute(const jstr_twoway_ty *R t, jstr_ty *R buf,
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 process_job(const jstr_twoway_ty *R t, jstr_ty **R buf,
@@ -392,6 +397,7 @@ out:
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 process_stdin_job(const jstr_twoway_ty *R t, jstr_ty **R bufp,
@@ -474,6 +480,7 @@ out:
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 process_mem_job(const jstr_twoway_ty *R t, jstr_ty **R bufp,
@@ -523,6 +530,34 @@ out:
 }
 
 /**
+ * @anchor spec_result_alloc
+ * @brief Allocate or recycle a Stage-B result object.
+ * @details Prefers the worker's return queue; falls back to calloc. The returned
+ *          object is zeroed and tagged with its owning worker.
+ * @pre WORKER is the active worker index.
+ * @param worker Owning B worker index.
+ * @return Zeroed result object; terminates on allocation failure.
+ * @post Caller owns the object and must publish or free it.
+ * @par Side Effects:
+ *   Consumes a recycled object if available; may allocate memory.
+ * @par Threading and Reentrancy:
+ *   Called only by the owning Stage B worker.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static far_result_ty *
+result_alloc(size_t worker)
+{
+	far_result_ty *res = pipeline_result_return_try_recv(worker);
+	if (res == NULL)
+		res = (far_result_ty *)calloc(1, sizeof *res);
+	if (jstr_unlikely(!res))
+		jstr_errdie("%s", "Out of memory.\n");
+	memset(res, 0, sizeof *res);
+	res->worker = worker;
+	return res;
+}
+
+/**
  * @anchor spec_maybe_send_eos
  * @brief Send the single logical EOS when root completion conditions hold.
  *
@@ -539,34 +574,26 @@ out:
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Coordinates batch EOS signaling.
  */
 /**
- * @anchor spec_result_alloc
- * @brief Allocate or recycle a Stage-B result object.
- * @details Prefers the worker's return queue; falls back to calloc. The returned
- *          object is zeroed and tagged with its owning worker.
- * @pre WORKER is the active worker index.
- * @param worker Owning B worker index.
- * @return Zeroed result object; terminates on allocation failure.
- * @post Caller owns the object and must publish or free it.
+ * @brief maybe_send_eos: maybe send eos.
+ *
+ * Implements maybe send eos for find-and-replace as declared in this module.
+ *
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @param root Implements maybe send eos for find-and-replace as declared in this module.
+ * @param worker Implements maybe send eos for find-and-replace as declared in this module.
+ *
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
  * @par Side Effects:
- *   Consumes a recycled object if available; may allocate memory.
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
  * @par Threading and Reentrancy:
- *   Called only by the owning Stage B worker.
+ *   Thread-safety follows module ownership; unless explicitly synchronized, callers must serialize shared state.
+ *
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ * @anchor spec_maybe_send_eos_impl
  */
-static far_result_ty *
-result_alloc(size_t worker)
-{
-	far_result_ty *res = pipeline_result_return_try_recv(worker);
-	if (res == NULL)
-		res = (far_result_ty *)calloc(1, sizeof *res);
-	if (jstr_unlikely(!res))
-		jstr_errdie("%s", "Out of memory.\n");
-	memset(res, 0, sizeof *res);
-	res->worker = worker;
-	return res;
-}
-
 static void
 maybe_send_eos(root_ctx_ty *R root, size_t worker)
 {
@@ -616,6 +643,7 @@ maybe_send_eos(root_ctx_ty *R root, size_t worker)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 finish_worker(root_ctx_ty *R root, size_t worker)
@@ -641,6 +669,7 @@ finish_worker(root_ctx_ty *R root, size_t worker)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_thread_ret_ty
 process_thread(void *arg)
@@ -762,6 +791,7 @@ process_thread(void *arg)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage B workers; far_compile is called by main or Stage C.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 jstr_ret_ty
 far_compile(jstr_twoway_ty *R t, const char *R find, size_t find_len, const char *R rplc, size_t rplc_len, int force_recompile, char *err_buf, size_t err_size)

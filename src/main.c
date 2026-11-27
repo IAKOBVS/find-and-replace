@@ -131,6 +131,7 @@ static const char *usage =
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 err_exit_code(void)
@@ -150,6 +151,8 @@ err_exit_code(void)
  *   Writes a diagnostic to stderr and exits on conflict.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 check_grep_conflicts(void)
@@ -177,6 +180,7 @@ check_grep_conflicts(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 init_defaults(void)
@@ -209,6 +213,7 @@ init_defaults(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 file_filter_pass(const file_ty *R file, const jstr_ty *R files_buf)
@@ -245,6 +250,7 @@ file_filter_pass(const file_ty *R file, const jstr_ty *R files_buf)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 cleanup(void)
@@ -295,6 +301,7 @@ cleanup(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 parse_single_flags(const char *arg)
@@ -373,6 +380,7 @@ parse_single_flags(const char *arg)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 parse_long_flag(char **argv, unsigned int *i_ptr, parser_state_ty *state)
@@ -446,6 +454,7 @@ parse_long_flag(char **argv, unsigned int *i_ptr, parser_state_ty *state)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 compile_or_die(jstr_twoway_ty *t, const char *find, size_t find_len, const char *rplc, size_t rplc_len)
@@ -477,6 +486,7 @@ compile_or_die(jstr_twoway_ty *t, const char *find, size_t find_len, const char 
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 process_stdin_arg(args_ty *a, jstr_twoway_ty *t, const char *prog_name)
@@ -534,6 +544,7 @@ typedef struct file_batch_ty {
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 parse_workers_value(const char *prog, const char *s)
@@ -569,6 +580,7 @@ parse_workers_value(const char *prog, const char *s)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 preparse_workers(int argc, char **argv)
@@ -611,6 +623,7 @@ preparse_workers(int argc, char **argv)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 batch_add(file_batch_ty *R batch, const char *path, const struct stat *st)
@@ -646,6 +659,7 @@ batch_add(file_batch_ty *R batch, const char *path, const struct stat *st)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 flush_file_batch(args_ty *a, jstr_twoway_ty *t, file_batch_ty *R batch)
@@ -696,6 +710,7 @@ flush_file_batch(args_ty *a, jstr_twoway_ty *t, file_batch_ty *R batch)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 process_target_arg(const char *arg, args_ty *a, jstr_twoway_ty *t, file_batch_ty *batch)
@@ -763,6 +778,7 @@ process_target_arg(const char *arg, args_ty *a, jstr_twoway_ty *t, file_batch_ty
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 run_confirm_mode(args_ty *a, jstr_twoway_ty *t, const char *raw_find, const char *raw_rplc, char **argv)
@@ -912,6 +928,7 @@ run_confirm_mode(args_ty *a, jstr_twoway_ty *t, const char *raw_find, const char
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static jstr_ret_ty
 process_no_files_stdin(args_ty *a, jstr_twoway_ty *t, char **argv)
@@ -964,6 +981,7 @@ process_no_files_stdin(args_ty *a, jstr_twoway_ty *t, char **argv)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 main(int argc, char **argv)

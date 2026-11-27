@@ -23,6 +23,7 @@
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A produces; only B workers consume.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 spmc_chan_init(spmc_chan_ty *c, spmc_slot_ty *slots, size_t cap)
@@ -58,6 +59,7 @@ spmc_chan_init(spmc_chan_ty *c, spmc_slot_ty *slots, size_t cap)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A produces; only B workers consume.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 spmc_chan_send(spmc_chan_ty *c, void *v)
@@ -94,6 +96,8 @@ spmc_chan_send(spmc_chan_ty *c, void *v)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A produces; only B workers consume.
+ * @return void * Function result.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void *
 spmc_chan_recv(spmc_chan_ty *c)
@@ -130,6 +134,8 @@ spmc_chan_recv(spmc_chan_ty *c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A produces; only B workers consume.
+ * @return void * Function result.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void *
 spmc_chan_try_recv(spmc_chan_ty *c)
@@ -166,6 +172,7 @@ spmc_chan_try_recv(spmc_chan_ty *c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A produces; only B workers consume.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 spmc_chan_close(spmc_chan_ty *c)
@@ -190,6 +197,7 @@ spmc_chan_close(spmc_chan_ty *c)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A produces; only B workers consume.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 spmc_chan_is_closed(spmc_chan_ty *c)

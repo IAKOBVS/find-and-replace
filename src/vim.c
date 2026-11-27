@@ -25,6 +25,7 @@ static vim_state_ty vim_st = VIM_INSERT;
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 vim_is_insert_mode(void)
@@ -32,12 +33,46 @@ vim_is_insert_mode(void)
 	return vim_st == VIM_INSERT;
 }
 
+/**
+ * @brief vim_state: vim state.
+ *
+ * Implements vim state for find-and-replace as declared in this module.
+ *
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ *
+ * @return vim_state_ty Function result.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @par Threading and Reentrancy:
+ *   Thread-safety follows module ownership; unless explicitly synchronized, callers must serialize shared state.
+ *
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ * @anchor spec_vim_state
+ */
 vim_state_ty
 vim_state(void)
 {
 	return vim_st;
 }
 
+/**
+ * @brief vim_set_state: vim set state.
+ *
+ * Implements vim set state for find-and-replace as declared in this module.
+ *
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @param state Implements vim set state for find-and-replace as declared in this module.
+ *
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @par Threading and Reentrancy:
+ *   Thread-safety follows module ownership; unless explicitly synchronized, callers must serialize shared state.
+ *
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ * @anchor spec_vim_set_state
+ */
 void
 vim_set_state(vim_state_ty state)
 {
@@ -60,6 +95,7 @@ vim_set_state(vim_state_ty state)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 vim_set_insert_mode(int mode)
@@ -67,6 +103,22 @@ vim_set_insert_mode(int mode)
 	vim_st = mode ? VIM_INSERT : VIM_NORMAL;
 }
 
+/**
+ * @brief vim_cancel_pending: vim cancel pending.
+ *
+ * Implements vim cancel pending for find-and-replace as declared in this module.
+ *
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ *
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @par Threading and Reentrancy:
+ *   Thread-safety follows module ownership; unless explicitly synchronized, callers must serialize shared state.
+ *
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ * @anchor spec_vim_cancel_pending
+ */
 void
 vim_cancel_pending(void)
 {
@@ -92,6 +144,7 @@ vim_cancel_pending(void)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 get_word_forward(const jstr_ty *buf, size_t pos)
@@ -130,6 +183,7 @@ get_word_forward(const jstr_ty *buf, size_t pos)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static size_t
 get_word_backward(const jstr_ty *buf, size_t pos)
@@ -169,6 +223,7 @@ get_word_backward(const jstr_ty *buf, size_t pos)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 delete_range(jstr_ty *buf, size_t start, size_t end)
@@ -207,6 +262,7 @@ delete_range(jstr_ty *buf, size_t start, size_t end)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage C only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 vim_handle_key(char c, jstr_ty *active_buf, size_t *cursors, size_t *active_field, int *needs_redraw, int *needs_recompile, size_t field_count)

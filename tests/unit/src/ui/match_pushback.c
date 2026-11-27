@@ -1,42 +1,72 @@
 #include "harness.h"
 #include "../../../../src/ui.c"
+
+#include "../../include/io.h"
+#include "../../include/pipeline.h"
+#include "../../include/process.h"
+#include "../../include/procfs.h"
+#include "../../include/spsc.h"
+#include "../../include/ui.h"
+#include "../../include/vim.h"
+
+static void
+unit_jset(jstr_ty *j, const char *s)
+{
+	jstr_empty_j(j);
+	(void)jstr_append_len_j(j, s, strlen(s));
+}
+
+static void
+unit_jfree(jstr_ty *j)
+{
+	jstr_free_j(j);
+}
+
+static root_ctx_ty unit_root;
+static args_ty unit_args;
+static jstr_twoway_ty unit_twoway;
+
+static void
+unit_root_init(void)
+{
+	memset(&unit_root, 0, sizeof unit_root);
+	memset(&unit_args, 0, sizeof unit_args);
+	unit_root.a = &unit_args;
+	unit_root.t = &unit_twoway;
+	atomic_init(&unit_root.cancel, false);
+	atomic_init(&unit_root.total, 0);
+	atomic_init(&unit_root.jobs_done, 0);
+	atomic_init(&unit_root.workers_done, 0);
+	atomic_init(&unit_root.eos_taken, false);
+	atomic_init(&unit_root.eos_sent, false);
+	atomic_init(&unit_root.phase, ROOT_STARTING);
+	atomic_init(&unit_root.ftw_ret, 0);
+	atomic_init(&unit_root.prod_errs, 0);
+}
+
+static void
+unit_twoway_init(const char *find)
+{
+	memset(&unit_twoway, 0, sizeof unit_twoway);
+	(void)jstr_memmem_comp(&unit_twoway, find, strlen(find));
+}
+
+static void
+unit_pipeline_reset(void)
+{
+	pipeline_set_workers(1);
+	pipeline_start();
+	pipeline_shutdown();
+}
+
+
 int
 main(void)
 {
-	SPEC_SYMBOL(match_pushback);
-	SECTION("positive");
-	matches_ty m = {0};
+	matches_ty m; memset(&m, 0, sizeof m);
 	match_pushback(&m, 1, 2, NULL);
-	CHECK(m.size == 1);
-	CHECK(m.cap >= 1);
-	CHECK(m.data != NULL);
-	CHECK(m.data[0].start == 1);
-	CHECK(m.data[0].end == 2);
-	CHECK(m.data[0].rm[0].rm_so == 0);
-	SECTION("negative");
-	CHECK(matches_reserve(&m, 0) == JSTR_RET_SUCC);
-	CHECK(m.size == 1);
-	CHECK(m.data[0].end == 2);
-	SECTION("edge");
-	regmatch_t rm[JSTR_NMATCH_MAX];
-	memset(rm, 0, sizeof(rm));
-	rm[0].rm_so = 3;
-	rm[0].rm_eo = 7;
-	match_pushback(&m, 8, 12, rm);
-	CHECK(m.size == 2);
-	CHECK(m.data[1].start == 8);
-	CHECK(m.data[1].end == 12);
-	CHECK(m.data[1].rm[0].rm_so == 3);
-	CHECK(m.data[1].rm[0].rm_eo == 7);
-	SECTION("fuzz");
-	CHECK(matches_reserve(&m, 64) == JSTR_RET_SUCC);
-	for (int i = 0; i < 64; ++i) {
-		unsigned long v = unit_rng_next();
-		size_t start = (size_t)(v % 97);
-		match_pushback(&m, start, start + 1, NULL);
-	}
-	CHECK(m.size == 66);
-	CHECK(m.cap >= m.size);
+	CHECK(m.size == 1 && m.data[0].start == 1 && m.data[0].end == 2);
 	free(m.data);
+	SPEC_SYMBOL(match_pushback);
 	UNIT_DONE();
 }

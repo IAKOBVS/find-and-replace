@@ -29,6 +29,7 @@
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any stage that owns the iterator/state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 void
 procfs_iter_init(struct procfs_iter *iter, const char *buf, unsigned int len)
@@ -59,6 +60,7 @@ procfs_iter_init(struct procfs_iter *iter, const char *buf, unsigned int len)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any stage that owns the iterator/state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 int
 procfs_iter_next(struct procfs_iter *iter, const char **key, unsigned int *key_len, const char **val, unsigned int *val_len, int delimiter)
@@ -119,6 +121,7 @@ procfs_iter_next(struct procfs_iter *iter, const char **key, unsigned int *key_l
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Any stage that owns the iterator/state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 size_t
 procfs_mem_available(void)

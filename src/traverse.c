@@ -32,6 +32,7 @@
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static int
 traverse_emit(root_ctx_ty *R root, const char *R path, size_t path_len,
@@ -76,6 +77,26 @@ out:
 	return ret;
 }
 
+/**
+ * @brief JSTR_IO_FTW_FUNC: JSTR IO FTW FUNC.
+ *
+ * Implements JSTR IO FTW FUNC for find-and-replace as declared in this module.
+ *
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @param traverse_enqueue Implements JSTR IO FTW FUNC for find-and-replace as declared in this module.
+ * @param ftw Implements JSTR IO FTW FUNC for find-and-replace as declared in this module.
+ * @param args Implements JSTR IO FTW FUNC for find-and-replace as declared in this module.
+ *
+ * @return static Function result.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @par Threading and Reentrancy:
+ *   Thread-safety follows module ownership; unless explicitly synchronized, callers must serialize shared state.
+ *
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ * @anchor spec_JSTR_IO_FTW_FUNC
+ */
 static JSTR_IO_FTW_FUNC(traverse_enqueue, ftw, args)
 {
 	root_ctx_ty *const root = (root_ctx_ty *)(void *)args;
@@ -107,6 +128,7 @@ static JSTR_IO_FTW_FUNC(traverse_enqueue, ftw, args)
  *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
  *   Stage A only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 far_thread_ret_ty
 traverse_thread(void *arg)

@@ -30,8 +30,12 @@ sanitizer_run_unit() {
 	dir=$2
 	absdir=$(cd "$dir" && pwd) || return 1
 	fail=0
-	for t in spsc spmc pipeline; do
-		test_bin="$absdir/tests/${t}_unit"
+	for t in spsc spmc pipeline tsan_stress; do
+		case "$t" in
+		tsan_stress) name=tsan_stress ;;
+		*) name=${t}_unit ;;
+		esac
+		test_bin="$absdir/tests/$name"
 		if [ ! -x "$test_bin" ]; then
 			echo "FAIL: missing $test_bin" >&2
 			fail=1

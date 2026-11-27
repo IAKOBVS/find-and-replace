@@ -1,5 +1,3 @@
 #!/bin/sh
-
-# Compile the tool. Thin wrapper over the Makefile (the default target also
-# builds the C pty test driver and its unit harness).
-exec make "$@"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec python3 "$DIR/build.py" build "$@"

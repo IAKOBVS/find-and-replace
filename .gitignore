@@ -62,6 +62,12 @@ dkms.conf
 __pycache__/
 *.pyc
 
+# Ninja build outputs
+/build/
+/build.ninja
+/.ninja_deps
+/.ninja_log
+
 # Sanitizer build directories
 /build-tsan/
 /build-asan/

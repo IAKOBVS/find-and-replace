@@ -1,11 +1,6 @@
 #!/bin/sh
-
-# Run the full test suite (deterministic suites + fuzz). Thin wrapper over
-# make; pass a fuzz iteration count to override the default 250, e.g.
-#   ./test        # 250 fuzz iterations
-#   ./test 60     # 60 fuzz iterations
-#   make test FZ=60
+DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ "$1" -gt 0 ] 2>/dev/null; then
-	exec make test FZ="$1"
+	exec python3 "$DIR/build.py" test --fuzz "$1"
 fi
-exec make test
+exec python3 "$DIR/build.py" test

@@ -1,5 +1,37 @@
 #include "harness.h"
+
+#include <stdlib.h>
+#include <threads.h>
+
+static void *(*unit_real_calloc)(size_t, size_t) = calloc;
+static size_t unit_calloc_calls;
+static size_t unit_calloc_fail_at;
+
+static void *
+unit_calloc(size_t count, size_t size)
+{
+	if (++unit_calloc_calls == unit_calloc_fail_at)
+		return NULL;
+	return unit_real_calloc(count, size);
+}
+
+static int (*unit_real_thrd_create)(thrd_t *, int (*)(void *), void *) = thrd_create;
+static size_t unit_thrd_create_calls;
+static size_t unit_thrd_create_fail_at;
+
+static int
+unit_thrd_create(thrd_t *thread, int (*fn)(void *), void *arg)
+{
+	if (++unit_thrd_create_calls == unit_thrd_create_fail_at)
+		return thrd_error;
+	return unit_real_thrd_create(thread, fn, arg);
+}
+
+#define calloc unit_calloc
+#define thrd_create unit_thrd_create
 #include "../../../../src/pipeline.c"
+#undef thrd_create
+#undef calloc
 
 static void *
 unit_noop_thread(void *arg)
@@ -81,10 +113,49 @@ unit_pipeline_reset(void)
 	pipeline_shutdown();
 }
 
+static void
+unit_clear_faults(void)
+{
+	unit_calloc_calls = 0;
+	unit_calloc_fail_at = 0;
+	unit_thrd_create_calls = 0;
+	unit_thrd_create_fail_at = 0;
+}
+
+static void
+unit_heap_alloc_failure(void)
+{
+	unit_clear_faults();
+	pipeline_set_workers(9);
+	unit_calloc_fail_at = 2;
+	CHECK(pipeline_start() == -1);
+	CHECK(P.workers == NULL);
+	CHECK(P.worker_count == 0);
+	CHECK(unit_thrd_create_calls == 0);
+	unit_clear_faults();
+}
+
+static void
+unit_thread_failure(size_t fail_at)
+{
+	unit_clear_faults();
+	pipeline_set_workers(2);
+	unit_thrd_create_fail_at = fail_at;
+	CHECK(pipeline_start() == -1);
+	CHECK(unit_thrd_create_calls == fail_at);
+	CHECK(P.worker_count == 0);
+	unit_clear_faults();
+}
+
 
 int
 main(void)
 {
+	unit_heap_alloc_failure();
+	unit_thread_failure(2);
+	unit_thread_failure(3);
+	unit_thread_failure(4);
+	unit_thread_failure(6);
 	pipeline_set_workers(1);
 	CHECK(pipeline_start() == 0);
 	CHECK(pipeline_start() == 0);

@@ -10,6 +10,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Sequence, TypedDict, cast
@@ -430,14 +431,30 @@ def command_test(args: BuildArgs) -> int:
     return 1 if fail != 0 or fuzz != 0 else 0
 
 
-def command_unit(args: BuildArgs) -> int:
-    prepare(args.jobs if args.jobs else None)
-    ninja_command(("unit-build",), args.jobs if args.jobs else None)
-    binaries = sorted(path for path in UNIT_DIR.iterdir() if path.is_file())
+def unit_jobs(jobs: int) -> int:
+    if jobs > 0:
+        return jobs
+    try:
+        configured = int(os.environ.get("FAR_UNIT_JOBS", "8"))
+    except ValueError:
+        configured = 8
+    return max(1, min(configured, os.cpu_count() or 1))
+
+
+def run_unit_binaries(binaries: Sequence[Path], jobs: int) -> int:
+    def run(binary: Path) -> tuple[Path, int, str]:
+        code, output = run_captured((binary,), timeout=10)
+        return binary, code, output
+
+    parallel = jobs > 1 and os.environ.get("FAR_UNIT_PARALLEL", "1") != "0"
+    if parallel:
+        with ThreadPoolExecutor(max_workers=jobs) as executor:
+            results = list(executor.map(run, binaries))
+    else:
+        results = [run(binary) for binary in binaries]
     passed = 0
     failed = 0
-    for binary in binaries:
-        code, output = run_captured((binary,), timeout=10)
+    for binary, code, output in results:
         if code == 0:
             passed += 1
         else:
@@ -447,6 +464,13 @@ def command_unit(args: BuildArgs) -> int:
                 print(line)
     print(f"\n=== per-function units: {passed} passed, {failed} failed ===")
     return 1 if failed else 0
+
+
+def command_unit(args: BuildArgs) -> int:
+    prepare(args.jobs if args.jobs else None)
+    ninja_command(("unit-build",), args.jobs if args.jobs else None)
+    binaries = sorted(path for path in UNIT_DIR.iterdir() if path.is_file())
+    return run_unit_binaries(binaries, unit_jobs(args.jobs if args.jobs else 0))
 
 
 def command_spec_check(args: BuildArgs) -> int:

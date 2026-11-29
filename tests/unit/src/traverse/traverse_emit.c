@@ -77,6 +77,11 @@ main(void)
 	far_job_ty *job = pipeline_work_try_recv();
 	CHECK(job != NULL && job->kind == FAR_JOB_FILE);
 	if (job != NULL) { free(job->path); free(job); }
+	atomic_store_explicit(&unit_root.cancel, true, memory_order_release);
+	CHECK(traverse_emit(&unit_root, path, strlen(path), &ps.st, FAR_JOB_FILE, NULL) == JSTR_RET_ERR);
+	CHECK(unit_root.seq == 1);
+	CHECK(pipeline_work_try_recv() == NULL);
+	CHECK(atomic_load_explicit(&unit_root.prod_errs, memory_order_relaxed) == 0);
 	pipeline_shutdown();
 	unlink(path);
 	SPEC_SYMBOL(traverse_emit);

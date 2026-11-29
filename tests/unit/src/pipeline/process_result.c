@@ -98,6 +98,13 @@ main(void)
 	process_result(&res, &unit_root, &failed, &canceled);
 	CHECK(failed == 1 && canceled == 1);
 	CHECK(atomic_load(&unit_root.cancel) == true);
+	memset(&res, 0, sizeof res);
+	res.kind = FAR_RES_DATA;
+	res.pr.err = 1;
+	failed = 0;
+	process_result(&res, &unit_root, &failed, &canceled);
+	CHECK(failed == 0 && canceled == 1);
+	CHECK(unit_args.err_count == 0);
 	SPEC_SYMBOL(process_result);
 	UNIT_DONE();
 }

@@ -6,10 +6,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def unit_tests() -> tuple[list[Path], set[str]]:
+    root = ROOT / "tests" / "unit"
+    tests = sorted(root.glob("src/*/*.c")) + sorted(root.glob("include/*/*.c"))
+    return tests, {test.stem for test in tests}
+
+
 def main() -> int:
     files = sorted((ROOT / "src").glob("*.c")) + sorted((ROOT / "include").glob("*.h"))
     anchors: dict[str, Path] = {}
     errors: list[str] = []
+    tests, test_stems = unit_tests()
 
     for path in files:
         text = path.read_text(encoding="utf-8")
@@ -36,11 +43,17 @@ def main() -> int:
                     if name:
                         errors.append(f"missing spec anchor for {name} in {path}")
 
+    anchor_names = {anchor[len("spec_"):] for anchor in anchors}
+    for stem in sorted(test_stems - anchor_names):
+        errors.append(f"unit test {stem}.c has no spec_{stem} anchor")
+    for name in sorted(anchor_names - test_stems):
+        errors.append(f"anchor spec_{name} has no {name}.c unit test")
+
     if errors:
         for error in errors:
             print(error, file=sys.stderr)
         return 1
-    print(f"spec_check: {len(anchors)} unique anchors")
+    print(f"spec_check: {len(anchors)} unique anchors, {len(tests)} unit tests")
     return 0
 
 

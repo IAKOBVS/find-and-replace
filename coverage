@@ -20,7 +20,7 @@ cp "$TMPDIR/$PROG" "$DIR/$PROG"
 
 # Run all tests (parallel via test runner)
 echo "=== Running all tests ==="
-./test 2>/dev/null || true
+./run-tests 2>/dev/null || true
 wait
 
 # Generate gcov report from TMPDIR

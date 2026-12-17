@@ -64,6 +64,7 @@ __pycache__/
 
 # Ninja build outputs
 /build/
+/test/build/
 /build.ninja
 /.ninja_deps
 /.ninja_log

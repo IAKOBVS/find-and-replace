@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -36,11 +37,29 @@ SOURCE_NAMES = (
 SRCS = tuple(ROOT / "src" / f"{name}.c" for name in SOURCE_NAMES)
 INCLUDES = (ROOT / "include",)
 
-PIPELINE_TESTS = (
+TEST_ROOT = ROOT / "test"
+TEST_INCLUDE = TEST_ROOT / "include"
+TEST_SUPPORT = TEST_ROOT / "support"
+TEST_BUILD = TEST_ROOT / "build"
+UNIT_BIN_DIR = TEST_BUILD / "unit"
+INTEGRATION_BIN_DIR = TEST_BUILD / "integration"
+GENERATED_DIR = TEST_BUILD / "generated"
+
+PIPELINE_SUITES = (
     "spsc_unit",
     "spmc_unit",
     "pipeline_unit",
     "tsan_stress",
+)
+INTEGRATION_GROUPS = (
+    "main",
+    "traverse",
+    "process",
+    "ui",
+    "io",
+    "pipeline",
+    "terminal",
+    "unit",
 )
 
 BENCHES = (
@@ -84,11 +103,11 @@ TSAN_LDFLAGS = f"-L{JSTRING_LIB} -pthread -fsanitize=thread,undefined"
 ASAN_OPT = "-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer"
 TSAN_EXTRA = "-fsanitize=thread -g -DFAR_USE_PTHREAD=1 -fsanitize=undefined -fno-omit-frame-pointer"
 HELPER_CFLAGS = f"{WARN} -O2"
-UNIT_CFLAGS = " ".join(
+COMMON_TEST_CFLAGS = " ".join(
     (
-        "-Itests/unit",
         "-Iinclude",
         f"-I{JSTRING_INC}",
+        "-Itest/include",
         "-O0",
         "-g",
         "-pthread",
@@ -97,6 +116,8 @@ UNIT_CFLAGS = " ".join(
         "-Wno-unused-but-set-variable",
     )
 )
+UNIT_CFLAGS = f"-Itest/unit {COMMON_TEST_CFLAGS}"
+INTEGRATION_CFLAGS = COMMON_TEST_CFLAGS
 UNIT_LDFLAGS = f"-L{JSTRING_LIB}"
 BENCH_CFLAGS = "-march=native -O2 -Wall -Wextra -Wpedantic"
 BENCH_LDFLAGS = "-lm"
@@ -166,12 +187,18 @@ class Variant:
         return self.build_dir / "find-and-replace"
 
     @property
-    def unit_bins(self) -> tuple[Path, ...]:
-        return tuple(self.test_bin_dir / name for name in PIPELINE_TESTS)
+    def pipeline_runner(self) -> Path:
+        if self.name == "normal":
+            return ROOT / "test" / "build" / "integration" / "pipeline"
+        return self.test_bin_dir / "pipeline_group"
+
+    @property
+    def pipeline_bin_dir(self) -> Path:
+        return self.test_bin_dir / "pipeline_bin"
 
     @property
     def outputs(self) -> tuple[Path, ...]:
-        return (self.binary,) + self.unit_bins
+        return (self.binary, self.pipeline_runner)
 
 
 NORMAL = Variant("normal", ROOT, ROOT / "tests" / "pipeline", OPT, EXTRA_CFLAGS, DEFAULT_LDFLAGS)
@@ -179,8 +206,11 @@ ASAN = Variant("asan", ROOT / "build-asan", ROOT / "build-asan" / "tests", ASAN_
 TSAN = Variant("tsan", ROOT / "build-tsan", ROOT / "build-tsan" / "tests", OPT, TSAN_EXTRA, TSAN_LDFLAGS)
 VARIANTS = (NORMAL, ASAN, TSAN)
 
-HELPER_BINS = (ROOT / "tests" / "pty_drive", ROOT / "tests" / "test_pty_drive")
-UNIT_DIR = ROOT / "build" / "unit"
+HELPER_SOURCES = (
+    ("pty_drive.c", ROOT / "tests" / "pty_drive"),
+    ("pty_drive_selftest.c", ROOT / "tests" / "test_pty_drive"),
+)
+HELPER_BINS = tuple(output for _, output in HELPER_SOURCES)
 BENCH_BINS = tuple(ROOT / "bench" / name for name in BENCHES)
 MALLOC_COUNT = ROOT / "bench" / "malloc_count.so"
 
@@ -206,33 +236,185 @@ def custom_variant(build_dir: Path, test_bin_dir: Path, coverage: bool) -> Varia
     )
 
 
-def unit_sources() -> tuple[tuple[Path, str], ...]:
-    root = ROOT / "tests" / "unit"
-    found: list[tuple[Path, str]] = []
-    for pattern in ("src/*/*.c", "include/*/*.c"):
-        for source in sorted(root.glob(pattern)):
-            parts = source.relative_to(root).with_suffix("").parts
-            module = parts[1] if parts[0] == "src" else ""
-            found.append((source, module))
+def unit_sources() -> tuple[tuple[Path, str, str], ...]:
+    found: list[tuple[Path, str, str]] = []
+    for kind in ("src", "include"):
+        for source in sorted(TEST_ROOT.glob(f"unit/{kind}_*/*/*.c")):
+            group = source.relative_to(TEST_ROOT / "unit").parts[0]
+            module = source.parent.name
+            found.append((source, group, module))
     return tuple(found)
 
 
-def unit_output(source: Path) -> Path:
-    parts = source.relative_to(ROOT / "tests" / "unit").with_suffix("").parts
-    return UNIT_DIR / "-".join(parts)
+def integration_sources() -> tuple[tuple[Path, str, str], ...]:
+    found: list[tuple[Path, str, str]] = []
+    root = TEST_ROOT / "integration"
+    for group in INTEGRATION_GROUPS:
+        for source in sorted((root / group).glob("*/*.c")):
+            found.append((source, group, source.parent.name))
+    return tuple(found)
 
 
-def unit_objects(module: str) -> tuple[Path, ...]:
-    return tuple(obj for name, obj in zip(SOURCE_NAMES, NORMAL.objects) if name != "main" and name != module)
+def integration_case_symbol(source: Path, suite: str) -> str:
+    if source.stem.startswith("t_"):
+        return f"{source.stem}_case"
+    if suite in PIPELINE_SUITES:
+        return f"{suite}_{source.stem}_case"
+    raise BuildError(f"unexpected integration case {source}")
+
+
+def unit_output(source: Path, group: str, module: str) -> Path:
+    return UNIT_BIN_DIR / "cases" / group / module / source.stem
+
+
+def unit_exclude_module(source: Path, group: str) -> str:
+    if group.startswith("include_"):
+        return ""
+    return source.parent.name
+
+
+def unit_binary(group: str) -> Path:
+    return UNIT_BIN_DIR / group
+
+
+def integration_output(source: Path, group: str, suite: str, variant: Variant) -> Path:
+    if variant.name == "normal":
+        return TEST_BUILD / "integration" / "obj" / group / suite / f"{source.stem}.o"
+    return variant.test_bin_dir / "cases" / group / suite / f"{source.stem}.o"
+
+
+def integration_harness_object(variant: Variant) -> Path:
+    return variant.test_bin_dir / "integration_harness.o"
+
+
+def integration_runner_source(group: str) -> Path:
+    return GENERATED_DIR / f"integration_{group}.c"
+
+
+def integration_runner_object(group: str, variant: Variant) -> Path:
+    if variant.name == "normal":
+        return GENERATED_DIR / f"integration_{group}.o"
+    return variant.test_bin_dir / f"integration_{group}.o"
+
+
+def integration_binary(group: str, variant: Variant) -> Path:
+    if variant.name == "normal":
+        return INTEGRATION_BIN_DIR / group
+    return variant.test_bin_dir / f"{group}_group"
+
+
+def non_main_objects(variant: Variant, exclude: str | None = None) -> tuple[Path, ...]:
+    return tuple(
+        obj
+        for name, obj in zip(SOURCE_NAMES, variant.objects)
+        if name != "main" and name != exclude
+    )
+
+
+def write_if_changed(path: Path, text: str, executable: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = text.encode("utf-8")
+    changed = True
+    if path.exists() and path.read_bytes() == data:
+        changed = False
+    if changed:
+        path.write_bytes(data)
+    if executable:
+        mode = path.stat().st_mode | 0o111
+        path.chmod(mode)
+
+
+def write_generated_files() -> None:
+    GENERATED_DIR.mkdir(parents=True, exist_ok=True)
+    for group in sorted({group for _, group, _ in unit_sources()}):
+        cases = sorted(
+            (
+                (source, module)
+                for source, case_group, module in unit_sources()
+                if case_group == group
+            ),
+            key=lambda item: (item[0].parent.name, item[0].stem),
+        )
+        lines = ["#!/bin/sh", "# Generated by build.py; do not edit.", "passed=0", "failed=0"]
+        for source, module in cases:
+            binary = unit_output(source, group, module)
+            label = f"{source.parent.name}/{source.stem}"
+            lines.extend(
+                (
+                    f'if timeout 10 {shlex.quote(str(binary))} >/dev/null; then',
+                    "\tpassed=$((passed + 1))",
+                    "else",
+                    f'\techo "FAIL {label}" >&2',
+                    "\tfailed=$((failed + 1))",
+                    "fi",
+                )
+            )
+        lines.extend(
+            (
+                f'printf "\\n=== {group}: %s passed, %s failed ===\\n" "$passed" "$failed"',
+                '[ "$failed" -eq 0 ]',
+                "",
+            )
+        )
+        write_if_changed(unit_binary(group), "\n".join(lines), executable=True)
+
+    all_integration = integration_sources()
+    for group in INTEGRATION_GROUPS:
+        cases = sorted(
+            (source for source, case_group, _ in all_integration if case_group == group),
+            key=lambda path: (path.parent.name, path.stem),
+        )
+        lines = [
+            "/* Generated by build.py; do not edit. */",
+            '#include "integration_case.h"',
+            '#include "common.h"',
+            "",
+            "global_ty G = { .output_mode = OUT_STDOUT };",
+            "",
+        ]
+        lines.extend(
+            f"extern int {integration_case_symbol(source, source.parent.name)}(int, char **);"
+            for source in cases
+        )
+        lines.extend(("", "const far_case_entry_ty far_cases[] = {"))
+        for source in cases:
+            suite = source.parent.name
+            lines.append(
+                f'\t{{ "{source.stem}", "{suite}", {integration_case_symbol(source, suite)} }},'
+            )
+        lines.extend(
+            (
+                "\t{ NULL, NULL, NULL }",
+                "};",
+                "",
+                "int",
+                "main(int argc, char **argv)",
+                "{",
+                f'\treturn far_run_cases("{group} integration", argc, argv);',
+                "}",
+                "",
+            )
+        )
+        write_if_changed(integration_runner_source(group), "\n".join(lines))
+
+    normal_binary = integration_binary("pipeline", NORMAL)
+    for variant in VARIANTS:
+        target = normal_binary if variant.name == "normal" else variant.pipeline_runner
+        for name in PIPELINE_SUITES:
+            wrapper = variant.pipeline_bin_dir / name
+            text = f'#!/bin/sh\nexec "{target}" {name} "$@"\n'
+            write_if_changed(wrapper, text, executable=True)
 
 
 def generate_ninja(variants: Sequence[Variant]) -> tuple[Variant, ...]:
+    write_generated_files()
     lines: list[str] = [
         "# Generated by build.py; do not edit.",
         f"cc = {shlex.quote(CC)}",
         f"cc_compile = {CC_COMPILE}",
         f"helper_cflags = {HELPER_CFLAGS}",
         f"unit_cflags = {UNIT_CFLAGS}",
+        f"integration_cflags = {INTEGRATION_CFLAGS}",
         f"unit_ldflags = {UNIT_LDFLAGS}",
         "unit_ldlibs = -ljstr",
         f"bench_cflags = {BENCH_CFLAGS}",
@@ -253,9 +435,17 @@ def generate_ninja(variants: Sequence[Variant]) -> tuple[Variant, ...]:
         "  command = $cc_compile $helper_cflags $in -o $out",
         "  description = CC $out",
         "",
+        "rule unit_case",
+        "  command = $cc $unit_cflags -c $in -o $out",
+        "  description = UNIT CASE $out",
+        "",
         "rule unit",
         "  command = $cc $unit_cflags $in -o $out $unit_ldflags $unit_ldlibs",
         "  description = UNIT $out",
+        "",
+        "rule integration_case",
+        "  command = $cc $integration_cflags $cflags $defines -c $in -o $out",
+        "  description = INTEGRATION CASE $out",
         "",
         "rule bench",
         "  command = $cc $bench_cflags $bench_includes -o $out $srcs $bench_ldflags",
@@ -273,12 +463,18 @@ def generate_ninja(variants: Sequence[Variant]) -> tuple[Variant, ...]:
             for key, value in variables.items():
                 lines.append(f"  {key} = {value}")
 
-    source_paths = tuple(SRCS)
-    for helper, source_name in zip(HELPER_BINS, ("pty_drive.c", "test_pty_drive.c")):
-        emit(helper, "helper", (ROOT / "tests" / source_name,))
+    for name, output in HELPER_SOURCES:
+        emit(output, "helper", (TEST_SUPPORT / name,))
+
+    emit(
+        integration_harness_object(NORMAL),
+        "integration_case",
+        (TEST_SUPPORT / "integration_harness.c",),
+        {"cflags": NORMAL.cflags},
+    )
 
     for variant in variants:
-        for source, obj in zip(source_paths, variant.objects):
+        for source, obj in zip(SRCS, variant.objects):
             emit(obj, "cc_compile", (source,), {"cflags": variant.cflags})
         emit(
             variant.binary,
@@ -286,33 +482,73 @@ def generate_ninja(variants: Sequence[Variant]) -> tuple[Variant, ...]:
             variant.objects,
             {"ldflags": variant.link_flags, "ldlibs": "-ljstr"},
         )
-        for name, sources, libs in (
-            ("spsc_unit", (ROOT / "tests" / "pipeline" / "spsc_unit.c", variant.objects[8]), ""),
-            (
-                "spmc_unit",
-                (ROOT / "tests" / "pipeline" / "spmc_unit.c", variant.objects[8], variant.objects[9]),
-                "",
-            ),
-            (
-                "pipeline_unit",
-                (ROOT / "tests" / "pipeline" / "pipeline_unit.c",) + variant.objects[1:],
-                "-ljstr",
-            ),
-            (
-                "tsan_stress",
-                (ROOT / "tests" / "pipeline" / "tsan_stress.c",) + variant.objects[1:],
-                "-ljstr",
-            ),
-        ):
-            emit(
-                variant.test_bin_dir / name,
-                "link",
-                sources,
-                {"ldflags": variant.link_flags, "ldlibs": libs},
-            )
 
-    for source, module in unit_sources():
-        emit(unit_output(source), "unit", (source,) + unit_objects(module))
+        harness_obj = integration_harness_object(variant)
+        if variant.name != "normal":
+            emit(
+                harness_obj,
+                "integration_case",
+                (TEST_SUPPORT / "integration_harness.c",),
+                {"cflags": variant.cflags},
+            )
+        runner = integration_runner_object("pipeline", variant)
+        emit(runner, "unit_case", (integration_runner_source("pipeline"),))
+        pipeline_case_objs: list[Path] = []
+        for source, group, suite in integration_sources():
+            if group != "pipeline":
+                continue
+            obj = integration_output(source, group, suite, variant)
+            pipeline_case_objs.append(obj)
+            emit(obj, "integration_case", (source,), {"cflags": variant.cflags})
+        emit(
+            variant.pipeline_runner,
+            "link",
+            (runner, harness_obj, *pipeline_case_objs, *non_main_objects(variant)),
+            {"ldflags": variant.link_flags, "ldlibs": "-ljstr"},
+        )
+
+    unit_binaries: list[Path] = []
+    for source, group, module in unit_sources():
+        exclude = unit_exclude_module(source, group)
+        emit(
+            unit_output(source, group, module),
+            "unit",
+            (source, *non_main_objects(NORMAL, exclude)),
+        )
+    for group in sorted({group for _, group, _ in unit_sources()}):
+        binary = unit_binary(group)
+        case_bins = tuple(
+            unit_output(source, case_group, module)
+            for source, case_group, module in unit_sources()
+            if case_group == group
+        )
+        lines.append(f"build {ninja_path(binary)}: phony {paths_text(case_bins)}")
+        unit_binaries.append(binary)
+
+    integration_binaries: list[Path] = []
+    normal_variant_emitted = any(variant.name == "normal" for variant in variants)
+    for group in INTEGRATION_GROUPS:
+        binary = integration_binary(group, NORMAL)
+        integration_binaries.append(binary)
+        if group == "pipeline" and normal_variant_emitted:
+            continue
+        sources = [source for source, case_group, _ in integration_sources() if case_group == group]
+        case_objs: list[Path] = []
+        for source in sources:
+            obj = integration_output(source, group, source.parent.name, NORMAL)
+            case_objs.append(obj)
+            emit(obj, "integration_case", (source,), {})
+        emit(integration_runner_object(group, NORMAL), "unit_case", (integration_runner_source(group),))
+        emit(
+            binary,
+            "link",
+            (
+                integration_runner_object(group, NORMAL),
+                integration_harness_object(NORMAL),
+                *case_objs,
+            ),
+            {"ldflags": UNIT_LDFLAGS, "ldlibs": "-ljstr"},
+        )
 
     for name in BENCHES:
         source = ROOT / "bench" / f"{name}.c"
@@ -324,20 +560,23 @@ def generate_ninja(variants: Sequence[Variant]) -> tuple[Variant, ...]:
         emit(ROOT / "bench" / name, "bench", tuple(inputs), {"srcs": paths_text(srcs)})
     emit(MALLOC_COUNT, "shared", (ROOT / "bench" / "malloc_count.c",))
 
-    default_outputs: list[Path] = [*HELPER_BINS, *NORMAL.outputs]
     lines.append("")
+    normal_outputs: list[Path] = [*NORMAL.outputs]
+    default_outputs: list[Path] = [*HELPER_BINS, *normal_outputs, *unit_binaries, *integration_binaries]
     lines.append(f"default {paths_text(default_outputs)}")
     lines.append("")
 
     all_outputs: list[Path] = [*HELPER_BINS]
     for variant in variants:
         all_outputs.extend(variant.outputs)
-    all_outputs.extend(unit_output(source) for source, _ in unit_sources())
+    all_outputs.extend(unit_binaries)
+    all_outputs.extend(integration_binaries)
     all_outputs.extend(BENCH_BINS)
     all_outputs.append(MALLOC_COUNT)
     lines.append(f"build compile: phony {paths_text((*HELPER_BINS, *NORMAL.outputs))}")
     lines.append(f"build tests-build: phony {paths_text((*HELPER_BINS, *NORMAL.outputs))}")
-    lines.append(f"build unit-build: phony {paths_text(unit_output(source) for source, _ in unit_sources())}")
+    lines.append(f"build unit-build: phony {paths_text(unit_binaries)}")
+    lines.append(f"build integration-build: phony {paths_text(integration_binaries)}")
     lines.append(f"build bench-build: phony {paths_text((*BENCH_BINS, MALLOC_COUNT))}")
     lines.append(f"build all-build: phony {paths_text(all_outputs)}")
     lines.append("")
@@ -407,11 +646,12 @@ def prepare(jobs: int | None = None, build_dir: Path | None = None, coverage: bo
     if build_dir is None:
         variants = generate_ninja(VARIANTS)
         primary = variants[0]
+        targets = []
     else:
-        test_dir = ROOT / "tests" / "pipeline"
+        test_dir = build_dir / "tests"
         primary = custom_variant(build_dir, test_dir, coverage)
         variants = generate_ninja((primary,))
-    targets = [*paths_text((*HELPER_BINS, *primary.outputs)).split()]
+        targets = [*paths_text((*HELPER_BINS, *primary.outputs)).split()]
     ninja_command(targets, jobs)
     return primary
 
@@ -426,8 +666,8 @@ def command_build(args: BuildArgs) -> int:
 
 def command_test(args: BuildArgs) -> int:
     prepare(args.jobs if args.jobs else None)
-    fail = run_command((ROOT / "tests" / "run.sh",), check=False)
-    fuzz = run_command((ROOT / "tests" / "fuzz.sh", str(args.fuzz)), check=False)
+    fail = run_command((ROOT / "test" / "run.sh",), check=False)
+    fuzz = run_command((ROOT / "test" / "fuzz.sh", str(args.fuzz)), check=False)
     return 1 if fail != 0 or fuzz != 0 else 0
 
 
@@ -443,7 +683,7 @@ def unit_jobs(jobs: int) -> int:
 
 def run_unit_binaries(binaries: Sequence[Path], jobs: int) -> int:
     def run(binary: Path) -> tuple[Path, int, str]:
-        code, output = run_captured((binary,), timeout=10)
+        code, output = run_captured((binary,), timeout=30)
         return binary, code, output
 
     parallel = jobs > 1 and os.environ.get("FAR_UNIT_PARALLEL", "1") != "0"
@@ -469,7 +709,7 @@ def run_unit_binaries(binaries: Sequence[Path], jobs: int) -> int:
 def command_unit(args: BuildArgs) -> int:
     prepare(args.jobs if args.jobs else None)
     ninja_command(("unit-build",), args.jobs if args.jobs else None)
-    binaries = sorted(path for path in UNIT_DIR.iterdir() if path.is_file())
+    binaries = sorted(path for path in UNIT_BIN_DIR.iterdir() if path.is_file())
     return run_unit_binaries(binaries, unit_jobs(args.jobs if args.jobs else 0))
 
 
@@ -509,9 +749,9 @@ def command_sanitizer(args: BuildArgs) -> int:
     ninja_command(targets, args.jobs if args.jobs else None)
     env = sanitizer_env(kind)
     failed = 0
-    for binary in variant.unit_bins:
-        print(f"=== {kind}+ubsan unit: {binary.stem}")
-        if run_command((binary,), env=env, check=False) != 0:
+    for name in PIPELINE_SUITES:
+        print(f"=== {kind}+ubsan unit: {name}")
+        if run_command((variant.pipeline_bin_dir / name,), env=env, check=False) != 0:
             failed += 1
     return 1 if failed else 0
 
@@ -527,7 +767,7 @@ def command_sanitized_integration(args: BuildArgs) -> int:
         ninja_command(targets, args.jobs if args.jobs else None)
         env = sanitizer_env(name)
         env["PROG"] = str(variant.binary)
-        env["PIPELINE_TEST_BIN_DIR"] = str(variant.test_bin_dir)
+        env["PIPELINE_TEST_BIN_DIR"] = str(variant.pipeline_bin_dir)
         env["FAR_SKIP_UNIT_SHELL"] = "1"
         env["FAR_SKIP_TESTS"] = (
             "t_confirm_interactive_garbage_preview_cleared "
@@ -537,7 +777,7 @@ def command_sanitized_integration(args: BuildArgs) -> int:
             if name == "tsan"
             else "t_pipeline_prompt_write_error t_grep_interactive_vim_mode"
         )
-        if run_command((ROOT / "tests" / "run.sh",), env=env, check=False) != 0:
+        if run_command((ROOT / "test" / "run.sh",), env=env, check=False) != 0:
             failed += 1
     return 1 if failed else 0
 
@@ -614,8 +854,7 @@ def normal_artifacts() -> list[Path]:
     paths.extend(ROOT / f"{name}.d" for name in SOURCE_NAMES)
     paths.append(ROOT / "find-and-replace")
     paths.extend(HELPER_BINS)
-    paths.extend(ROOT / "tests" / "pipeline" / name for name in PIPELINE_TESTS)
-    paths.extend((NINJA_FILE, ROOT / ".ninja_log", ROOT / ".ninja_deps", UNIT_DIR))
+    paths.extend((NINJA_FILE, ROOT / ".ninja_log", ROOT / ".ninja_deps", TEST_BUILD))
     return paths
 
 
@@ -650,7 +889,7 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--build-dir", help="override the object and binary output directory")
     build.add_argument("--coverage", action="store_true", help="build with coverage instrumentation")
 
-    test = commands.add_parser("test", help="run deterministic suites and fuzz")
+    test = commands.add_parser("test", help="run integration suites and fuzz")
     add_jobs(test)
     test.add_argument("--fuzz", type=int, default=DEFAULT_FUZZ)
 

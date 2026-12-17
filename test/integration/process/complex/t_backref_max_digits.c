@@ -4,7 +4,7 @@
 static const char case_script[] =
     "#!/bin/sh\n"
     "#!/bin/bash\n"
-    "PROG_DIR=\"/home/james/.local/src/iakobvs-workspace/find-and-replace\"\n"
+    FAR_CASE_ROOT
     "PROG=${PROG:-\"$PROG_DIR/find-and-replace\"}\n"
     ". \"$PROG_DIR/test/support/lib.sh\"\n"
     "\n"

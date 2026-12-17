@@ -3,11 +3,11 @@
 
 static const char case_script[] =
     "#!/bin/sh\n"
-    "PROG_DIR=\"/home/james/.local/src/iakobvs-workspace/find-and-replace\"\n"
+    FAR_CASE_ROOT
     "PROG=${PROG:-\"$PROG_DIR/find-and-replace\"}\n"
     ". \"$PROG_DIR/test/support/lib.sh\"\n"
     "\n"
-    "PDRV=\"$PROG_DIR/tests/pty_drive\"\n"
+    FAR_CASE_PTY_DRIVER
     "\n"
     "pdrive() {\n"
     "\t\"$PDRV\" \"$@\" >/dev/null 2>&1\n"

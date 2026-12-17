@@ -5,6 +5,18 @@
 
 #define FAR_TEST_PATH_MAX 4096
 
+#define FAR_CASE_ROOT                                                         \
+	"PROG_DIR=${PROG_DIR:-${FAR_TEST_ROOT:?FAR_TEST_ROOT not set}}\n"
+
+#define FAR_CASE_PTY_DRIVER                                                    \
+	"PDRV=${PDRV:-${FAR_PTY_DRIVE:?FAR_PTY_DRIVE not set}}\n"
+
+#define FAR_CASE_PTY_DRIVER_SELFTEST                                           \
+	"SELFTEST=${SELFTEST:-${FAR_PTY_DRIVE_SELFTEST:?FAR_PTY_DRIVE_SELFTEST not set}}\n"
+
+#define FAR_CASE_PIPELINE_BIN                                                  \
+	"TEST_BIN_DIR=${PIPELINE_TEST_BIN_DIR:-${FAR_PIPELINE_BIN_DIR:?FAR_PIPELINE_BIN_DIR not set}}\n"
+
 typedef int (*far_case_fn_ty)(int, char **);
 
 typedef struct {

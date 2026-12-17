@@ -3,15 +3,15 @@
 
 static const char case_script[] =
     "#!/bin/sh\n"
-    "PROG_DIR=\"/home/james/.local/src/iakobvs-workspace/find-and-replace\"\n"
+    FAR_CASE_ROOT
     "PROG=${PROG:-\"$PROG_DIR/find-and-replace\"}\n"
     ". \"$PROG_DIR/test/support/lib.sh\"\n"
-    "TEST_BIN_DIR=${PIPELINE_TEST_BIN_DIR:-\"$PROG_DIR/tests/pipeline/pipeline_bin\"}\n"
+    FAR_CASE_PIPELINE_BIN
     "\n"
     "t_pipeline_tsan_stress() {\n"
     "\ttd=$1\n"
     "\tif [ ! -x \"$TEST_BIN_DIR/tsan_stress\" ]; then\n"
-    "\t\techo \"FAIL: tests/pipeline/tsan_stress missing (run make)\" > \"$td/result\"\n"
+    "\t\techo \"FAIL: $TEST_BIN_DIR/tsan_stress missing (run python3 build.py build)\" > \"$td/result\"\n"
     "\t\treturn\n"
     "\tfi\n"
     "\tif \"$TEST_BIN_DIR/tsan_stress\" 8 > \"$td/out\" 2>&1; then\n"

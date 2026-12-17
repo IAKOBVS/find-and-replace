@@ -7,7 +7,7 @@ static const char case_script[] =
     "# branches (open/read failure, MemAvailable parsing, edge-case parsing) and\n"
     "# the pass-2 disk re-read when a file's content is not cached.\n"
     "\n"
-    "PROG_DIR=\"/home/james/.local/src/iakobvs-workspace/find-and-replace\"\n"
+    FAR_CASE_ROOT
     "PROG=${PROG:-\"$PROG_DIR/find-and-replace\"}\n"
     ". \"$PROG_DIR/test/support/lib.sh\"\n"
     "\n"

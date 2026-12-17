@@ -1,5 +1,5 @@
 if [ -z "${PROG_DIR:-}" ]; then
-	PROG_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+	PROG_DIR="${FAR_TEST_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 fi
 if [ -z "${PROG:-}" ]; then
 	PROG="$PROG_DIR/find-and-replace"

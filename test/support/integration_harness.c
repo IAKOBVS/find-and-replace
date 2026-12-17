@@ -99,6 +99,39 @@ far_shell_case(const char *name, const char *script)
 	return value != NULL && strncmp(value, "PASS", 4) == 0 ? 0 : 1;
 }
 
+static void
+far_export_env(const char *argv0)
+{
+	char path[FAR_TEST_PATH_MAX];
+	char dir[FAR_TEST_PATH_MAX];
+	char probe[FAR_TEST_PATH_MAX];
+	struct stat st;
+
+	if (argv0 == NULL || realpath(argv0, path) == NULL)
+		return;
+	snprintf(dir, sizeof dir, "%s", path);
+	for (;;) {
+		char *slash = strrchr(dir, '/');
+		if (slash == NULL || slash == dir)
+			return;
+		*slash = '\0';
+		snprintf(probe, sizeof probe, "%s/build.py", dir);
+		if (stat(probe, &st) != 0)
+			continue;
+		snprintf(probe, sizeof probe, "%s/test/support/lib.sh", dir);
+		if (stat(probe, &st) != 0)
+			continue;
+		setenv("FAR_TEST_ROOT", dir, 0);
+		snprintf(probe, sizeof probe, "%s/test/build/support/pty_drive", dir);
+		setenv("FAR_PTY_DRIVE", probe, 0);
+		snprintf(probe, sizeof probe, "%s/test/build/support/pty_drive_selftest", dir);
+		setenv("FAR_PTY_DRIVE_SELFTEST", probe, 0);
+		snprintf(probe, sizeof probe, "%s/test/build/pipeline_bin", dir);
+		setenv("FAR_PIPELINE_BIN_DIR", probe, 0);
+		return;
+	}
+}
+
 static int
 far_case_count(const far_case_entry_ty *cases)
 {
@@ -191,6 +224,7 @@ int
 far_run_cases(const char *suite, int argc, char **argv)
 {
 	static char root[] = "/tmp/tmp.XXXXXXXX";
+	far_export_env(argc > 0 ? argv[0] : NULL);
 	char *created = mkdtemp(root);
 	if (created == NULL) {
 		perror("mkdtemp");

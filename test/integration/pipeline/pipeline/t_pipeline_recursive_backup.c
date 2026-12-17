@@ -3,10 +3,10 @@
 
 static const char case_script[] =
     "#!/bin/sh\n"
-    "PROG_DIR=\"/home/james/.local/src/iakobvs-workspace/find-and-replace\"\n"
+    FAR_CASE_ROOT
     "PROG=${PROG:-\"$PROG_DIR/find-and-replace\"}\n"
     ". \"$PROG_DIR/test/support/lib.sh\"\n"
-    "TEST_BIN_DIR=${PIPELINE_TEST_BIN_DIR:-\"$PROG_DIR/tests/pipeline/pipeline_bin\"}\n"
+    FAR_CASE_PIPELINE_BIN
     "\n"
     "t_pipeline_recursive_backup() {\n"
     "\ttd=$1; mkdir -p \"$td/sub\"\n"

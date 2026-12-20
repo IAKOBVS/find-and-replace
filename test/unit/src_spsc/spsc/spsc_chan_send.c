@@ -73,6 +73,8 @@ main(void)
 	CHECK(c.tail == 4);
 	CHECK(spsc_chan_try_recv(&c) == (void *)1);
 	CHECK(spsc_chan_try_send(&c, (void *)5) == 0);
+	spsc_chan_close(&c);
+	CHECK(spsc_chan_send(&c, (void *)6) != 0);
 	SPEC_SYMBOL(spsc_chan_send);
 	UNIT_DONE();
 }

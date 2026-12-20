@@ -68,6 +68,37 @@ main(void)
 	cache_size = 0; sent_matches = 0; d_worker = 999;
 	rescan_all(0);
 	CHECK(sent_matches == 0);
+
+	char path[PATH_MAX];
+	char dir[PATH_MAX];
+	UNIT_TMP(path, "rescan-file");
+	UNIT_TMP(dir, "rescan-dir");
+	unit_write_file(path, "hit\n", 4);
+	CHECK(mkdir(dir, 0700) == 0);
+	cache = calloc(1, sizeof *cache);
+	CHECK(cache != NULL);
+	cache_cap = 1;
+	cache_size = 1;
+	cache[0].state = CACHE_DISK_ONLY;
+	cache[0].fname = strdup(path);
+	cache[0].fname_len = strlen(path);
+	rescan_all(0);
+	CHECK(cache[0].size == 4);
+	free(cache[0].fname);
+	cache[0].fname = strdup("/nonexistent-far-rescan");
+	cache[0].fname_len = strlen(cache[0].fname);
+	rescan_all(0);
+	free(cache[0].fname);
+	cache[0].fname = strdup(dir);
+	cache[0].fname_len = strlen(cache[0].fname);
+	rescan_all(0);
+	free(cache[0].fname);
+	free(cache);
+	cache = NULL;
+	cache_size = 0;
+	cache_cap = 0;
+	unlink(path);
+	rmdir(dir);
 	SPEC_SYMBOL(rescan_all);
 	UNIT_DONE();
 }

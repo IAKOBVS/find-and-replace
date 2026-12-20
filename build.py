@@ -18,6 +18,7 @@ from typing import Callable, Iterable, Sequence, TypedDict, cast
 
 ROOT = Path(__file__).resolve().parent
 NINJA_FILE = ROOT / "build.ninja"
+COVERAGE_DIR = ROOT / ".coverage"
 DEFAULT_FUZZ: int = int(os.environ.get("FZ", "250"))
 
 SOURCE_NAMES = (
@@ -419,7 +420,9 @@ def write_compile_commands(out: Path) -> int:
                 "command": command,
             }
         )
-    out.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    text = json.dumps(entries, indent=2) + "\n"
+    if not out.exists() or out.read_text(encoding="utf-8") != text:
+        out.write_text(text, encoding="utf-8")
     print(f"wrote {out} ({len(entries)} entries)")
     return 0
 
@@ -679,6 +682,8 @@ def command_build(args: BuildArgs) -> int:
     build_dir = Path(args.build_dir) if args.build_dir else None
     if build_dir is not None and not build_dir.is_absolute():
         build_dir = ROOT / build_dir
+    if build_dir is None and args.coverage:
+        build_dir = COVERAGE_DIR / "build"
     prepare(args.jobs if args.jobs else None, build_dir, args.coverage)
     return 0
 
@@ -861,6 +866,10 @@ def normal_artifacts() -> list[Path]:
     paths.append(ROOT / "find-and-replace")
     paths.extend(HELPER_BINS)
     paths.extend((NINJA_FILE, ROOT / ".ninja_log", ROOT / ".ninja_deps", TEST_BUILD))
+    paths.append(COVERAGE_DIR)
+    paths.extend(ROOT.glob("*.gcda"))
+    paths.extend(ROOT.glob("*.gcno"))
+    paths.extend(ROOT.glob("*.gcov"))
     return paths
 
 

@@ -71,6 +71,17 @@ main(void)
 	CHECK(file_filter_pass(&f, &buf) == 1);
 	unit_jset(&buf, "zzz");
 	CHECK(file_filter_pass(&f, &buf) == 0);
+	unit_jset(&buf, "zzz");
+	G.have_include = 1;
+	CHECK(jstr_re_comp(&G.include_re, "a.*", 0) == JSTR_RE_RET_NOERROR);
+	f.fname = "zzz.txt";
+	f.fname_len = 7;
+	CHECK(file_filter_pass(&f, &buf) == 0);
+	f.fname = "abc.txt";
+	unit_jset(&buf, "abc");
+	CHECK(file_filter_pass(&f, &buf) == 1);
+	G.have_include = 0;
+	jstr_re_free(&G.include_re);
 	unit_jfree(&buf);
 	SPEC_SYMBOL(file_filter_pass);
 	UNIT_DONE();

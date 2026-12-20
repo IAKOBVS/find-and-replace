@@ -71,6 +71,17 @@ main(void)
 	G.mode |= MODE_USE_REGEX;
 	CHECK(far_compile(&unit_twoway, "a.b", 3, "x", 1, 0, err, sizeof err) == JSTR_RET_SUCC);
 	CHECK((G.mode & MODE_COMPILED) != 0);
+	/* Invalid regex is reported through ERR_BUF. */
+	G.mode |= MODE_USE_REGEX;
+	err[0] = '\0';
+	CHECK(far_compile(&unit_twoway, "[", 1, "x", 1, 1, err, sizeof err) == JSTR_RET_ERR);
+	CHECK(err[0] != '\0');
+	/* Replacement backreference beyond the find capture groups. */
+	CHECK(far_compile(&unit_twoway, "a", 1, "\\1", 2, 1, err, sizeof err) == JSTR_RET_ERR);
+	CHECK(strstr(err, "backreference") != NULL);
+	CHECK(far_compile(&unit_twoway, "a", 1, "\\1", 2, 1, NULL, 0) == JSTR_RET_ERR);
+	jstr_re_free(&G.regex);
+	G.mode = 0;
 	SPEC_SYMBOL(far_compile);
 	UNIT_DONE();
 }

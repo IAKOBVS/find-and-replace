@@ -63,6 +63,8 @@ unit_pipeline_reset(void)
 int
 main(void)
 {
+	render_flush();
+	CHECK(render_buf.size == 0);
 	char path[PATH_MAX]; UNIT_TMP(path, "cap");
 	UNIT_CAPTURE_BEGIN(path);
 	unit_jset(&render_buf, "flushme"); render_flush();

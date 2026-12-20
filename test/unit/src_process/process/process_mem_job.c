@@ -81,6 +81,41 @@ main(void)
 	CHECK(res.err == 0 && res.report == 0);
 	if (buf) unit_jfree(buf);
 	unit_jfree(&content);
+
+	char path[PATH_MAX];
+	char bak[PATH_MAX];
+	char data[16];
+	UNIT_TMP(path, "mem-job");
+	snprintf(bak, sizeof bak, "%s.bak", path);
+	unit_write_file(path, "ab\n", 3);
+	file_ty g;
+	memset(&g, 0, sizeof g);
+	g.fname = path;
+	g.fname_len = strlen(path);
+	g.content_size = 3;
+	g.st_mode = 0600;
+	G.output_mode = OUT_INPLACE;
+	jstr_ty *buf2 = NULL;
+	process_result_ty res2;
+	memset(&res2, 0, sizeof res2);
+	CHECK(process_mem_job(&unit_twoway, &buf2, &g, "a", 1, "X", 1, &res2) == JSTR_RET_SUCC);
+	CHECK(res2.err == 0 && res2.report == 1);
+	CHECK(unit_read_file(path, data, sizeof data) == 3 && memcmp(data, "Xb\n", 3) == 0);
+	if (buf2) unit_jfree(buf2);
+
+	unit_write_file(path, "ab\n", 3);
+	G.output_mode = OUT_BACKUP;
+	G.bak_suffix = ".bak";
+	G.bak_suffix_len = 4;
+	jstr_ty *buf3 = NULL;
+	process_result_ty res3;
+	memset(&res3, 0, sizeof res3);
+	CHECK(process_mem_job(&unit_twoway, &buf3, &g, "a", 1, "X", 1, &res3) == JSTR_RET_SUCC);
+	CHECK(res3.err == 0 && res3.report == 1);
+	CHECK(unit_read_file(bak, data, sizeof data) == 3 && memcmp(data, "ab\n", 3) == 0);
+	if (buf3) unit_jfree(buf3);
+	unlink(path);
+	unlink(bak);
 	SPEC_SYMBOL(process_mem_job);
 	UNIT_DONE();
 }

@@ -71,6 +71,11 @@ main(void)
 	CHECK(key_len == 12 && memcmp(key, "MemAvailable", 12) == 0);
 	CHECK(val_len > 0 && memcmp(val, "10 kB", 5) == 0);
 	CHECK(procfs_iter_next(&it, &key, &key_len, &val, &val_len, ':') == 0);
+	procfs_iter_init(&it, "no delimiter\n   Key   :   value   ", 33);
+	CHECK(procfs_iter_next(&it, &key, &key_len, &val, &val_len, ':') == 1);
+	CHECK(key_len == 3 && memcmp(key, "Key", 3) == 0);
+	CHECK(val_len == 5 && memcmp(val, "value", 5) == 0);
+	CHECK(procfs_iter_next(&it, &key, &key_len, &val, &val_len, ':') == 0);
 	SPEC_SYMBOL(procfs_iter_next);
 	UNIT_DONE();
 }

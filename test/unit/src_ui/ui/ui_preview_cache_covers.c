@@ -72,6 +72,7 @@ main(void)
 	preview_cache.full = 0;
 	CHECK(ui_preview_cache_covers(0, 10) == 1);
 	CHECK(ui_preview_cache_covers(1, 10) == 0);
+	CHECK(ui_preview_cache_covers(0, 0) == 1);
 	SPEC_SYMBOL(ui_preview_cache_covers);
 	UNIT_DONE();
 }

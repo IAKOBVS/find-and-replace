@@ -73,5 +73,8 @@ __pycache__/
 /build-tsan/
 /build-asan/
 
+# Coverage build + gcov artifacts
+/.coverage/
+
 # Doxygen output
 /docs/doxygen/

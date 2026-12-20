@@ -66,7 +66,8 @@ main(void)
 	char path[PATH_MAX]; UNIT_TMP(path, "confirm-keys");
 	jstr_ty f = JSTR_INIT, r = JSTR_INIT, fl = JSTR_INIT, files = JSTR_INIT, inc = JSTR_INIT, exc = JSTR_INIT, bak = JSTR_INIT;
 	unit_root_init();
-	unit_write_file(path, "\004", 1);
+	const char keys[] = "abc\177\033[D\033[C\033[A\033[B\t\033[Z\033[3~\025\004";
+	unit_write_file(path, keys, sizeof keys - 1);
 	term_size_dirty = 0;
 	cached_rows = 24;
 	cached_cols = 80;

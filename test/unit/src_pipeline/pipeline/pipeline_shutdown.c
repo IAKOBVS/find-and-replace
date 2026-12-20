@@ -89,6 +89,8 @@ main(void)
 	CHECK(pipeline_start() == 0);
 	pipeline_shutdown();
 	CHECK(pipeline_stopping() == 0);
+	/* A second shutdown is a no-op once the pipeline is stopped. */
+	pipeline_shutdown();
 	SPEC_SYMBOL(pipeline_shutdown);
 	UNIT_DONE();
 }

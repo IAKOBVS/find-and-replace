@@ -66,6 +66,8 @@ main(void)
 	spsc_chan_ty *c = spsc_chan_new(8);
 	CHECK(c != NULL && c->owned == 1 && c->cap == 8);
 	CHECK(spsc_chan_init(NULL, NULL, 0) != 0);
+	CHECK(spsc_chan_new((size_t)-1) == NULL);
+	CHECK(spsc_chan_new((size_t)-1 / 4) == NULL);
 	spsc_chan_free(c);
 	SPEC_SYMBOL(spsc_chan_new);
 	UNIT_DONE();

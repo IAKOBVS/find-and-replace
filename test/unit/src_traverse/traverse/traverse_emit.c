@@ -83,6 +83,8 @@ main(void)
 	CHECK(pipeline_work_try_recv() == NULL);
 	CHECK(atomic_load_explicit(&unit_root.prod_errs, memory_order_relaxed) == 0);
 	pipeline_shutdown();
+	CHECK(traverse_emit(&unit_root, path, strlen(path), &ps.st, FAR_JOB_FILE, NULL) == JSTR_RET_ERR);
+	CHECK(unit_root.seq == 1);
 	unlink(path);
 	SPEC_SYMBOL(traverse_emit);
 	UNIT_DONE();

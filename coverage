@@ -1,5 +1,6 @@
 #!/bin/sh
 # Build with coverage support, run all tests (parallel), report line + branch coverage.
+# All gcov artifacts (.gcno/.gcda/.gcov) are scoped under .coverage/.
 
 set -e
 
@@ -9,28 +10,44 @@ cd "$DIR"
 
 SRCS='src/main.c src/io.c src/traverse.c src/process.c src/terminal.c src/vim.c src/procfs.c src/grep_worker.c src/spsc.c src/spmc.c src/pipeline.c src/ui.c'
 
-TMPDIR=$(mktemp -d) && trap 'rm -rf "$TMPDIR"' EXIT
+COVERAGE_DIR="$DIR/.coverage"
+BUILD_DIR="$COVERAGE_DIR/build"
+GCOV_DIR="$COVERAGE_DIR/gcov"
 
-# Build with coverage flags — .gcno lands in TMPDIR
+rm -rf "$COVERAGE_DIR"
+mkdir -p "$BUILD_DIR" "$GCOV_DIR"
+# Drop gcov artifacts left in the repository root by older runs.
+rm -f "$DIR"/*.gcda "$DIR"/*.gcno "$DIR"/*.gcov
+
+# Build with coverage flags -- .gcno lands under .coverage/build
 echo "=== Building with coverage support ==="
-python3 "$DIR/build.py" build --build-dir "$TMPDIR" --coverage
+python3 "$DIR/build.py" build --build-dir "$BUILD_DIR" --coverage
 
 # Copy binary so tests can find it at the usual path
-cp "$TMPDIR/$PROG" "$DIR/$PROG"
+cp "$BUILD_DIR/$PROG" "$DIR/$PROG"
+
+# Redirect runtime .gcda writes back next to the .gcno files: strip the
+# .coverage prefix from the recorded path, then re-add it via GCOV_PREFIX.
+GCOV_PREFIX_STRIP=$(printf '%s' "$COVERAGE_DIR" | awk -F/ '{print NF-1}')
+GCOV_PREFIX="$COVERAGE_DIR"
+export GCOV_PREFIX GCOV_PREFIX_STRIP
+export PROG="$BUILD_DIR/$PROG"
 
 # Run all tests (parallel via test runner)
 echo "=== Running all tests ==="
 ./run-tests 2>/dev/null || true
 wait
 
-# Generate gcov report from TMPDIR
+# Generate gcov report under .coverage/gcov
 echo ""
 echo "=== gcov line + branch coverage ==="
 (
-    cd "$TMPDIR"
+    cd "$GCOV_DIR"
+    ln -sfn "$DIR/src" src
+    ln -sfn "$DIR/include" include
     for src in $SRCS; do
         safe=$(printf '%s' "$src" | tr '/' '_')
-        gcov -b -o "$TMPDIR" "$DIR/$src" 2>/dev/null | tee "gcov.$safe.out" | grep -E "^File .*${src}'|Lines executed:|Branches executed:|Taken at least once:"
+        gcov -b -o "$BUILD_DIR" "$DIR/$src" 2>/dev/null | tee "gcov.$safe.out" | grep -E "^File .*${src}'|Lines executed:|Branches executed:|Taken at least once:"
     done
 )
 
@@ -85,13 +102,13 @@ br_taken=0
 for src in $SRCS; do
     base=$(basename "$src")
     safe=$(printf '%s' "$src" | tr '/' '_')
-    gc="$TMPDIR/${base%.c}.c.gcov"
+    gc="$GCOV_DIR/${base%.c}.c.gcov"
     [ -f "$gc" ] || continue
     le=$(grep -cE '^[[:space:]]*[0-9]+[*]?:' "$gc" || true)
     lm=$(grep -c '^    #####:' "$gc" || true)
     line_total=$((line_total + le + lm))
     line_miss=$((line_miss + lm))
-    stats=$(branch_stats "$base" "$TMPDIR/gcov.$safe.out")
+    stats=$(branch_stats "$base" "$GCOV_DIR/gcov.$safe.out")
     set -- $stats
     bt=$1
     be=$2
@@ -111,11 +128,11 @@ echo "=== Per-file ==="
 for src in $SRCS; do
     base=$(basename "$src")
     safe=$(printf '%s' "$src" | tr '/' '_')
-    gc="$TMPDIR/${base%.c}.c.gcov"
+    gc="$GCOV_DIR/${base%.c}.c.gcov"
     [ -f "$gc" ] || continue
     le=$(grep -cE '^[[:space:]]*[0-9]+[*]?:' "$gc" || true)
     lm=$(grep -c '^    #####:' "$gc" || true)
-    stats=$(branch_stats "$base" "$TMPDIR/gcov.$safe.out")
+    stats=$(branch_stats "$base" "$GCOV_DIR/gcov.$safe.out")
     set -- $stats
     bt=$1
     be=$2
@@ -128,7 +145,7 @@ done
 
 echo ""
 echo "=== Lines NOT covered ==="
-grep '^    #####' "$TMPDIR"/*.c.gcov | head -60 || true
+grep '^    #####' "$GCOV_DIR"/*.c.gcov | head -60 || true
 
 # Rebuild production binary
 echo ""

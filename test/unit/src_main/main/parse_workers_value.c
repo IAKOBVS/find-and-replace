@@ -68,6 +68,8 @@ main(void)
 	CHECK(parse_workers_value("far", "3") == 3);
 	UNIT_EXPECT_EXIT(EXIT_FAILURE, { (void)parse_workers_value("far", "0"); });
 	UNIT_EXPECT_EXIT(EXIT_FAILURE, { (void)parse_workers_value("far", "x"); });
+	UNIT_EXPECT_EXIT(EXIT_FAILURE, { (void)parse_workers_value("far", ""); });
+	UNIT_EXPECT_EXIT(EXIT_FAILURE, { (void)parse_workers_value("far", "-1"); });
 	SPEC_SYMBOL(parse_workers_value);
 	UNIT_DONE();
 }

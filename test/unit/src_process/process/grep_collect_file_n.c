@@ -71,6 +71,16 @@ main(void)
 	CHECK(G.grep_lines.size == 1);
 	CHECK(G.grep_lines.data[0].line_num == 1);
 	CHECK(G.grep_lines.data[0].fname_len == 1);
+	G.grep_lines.size = 0;
+	G.mode |= MODE_USE_REGEX;
+	CHECK(jstr_re_comp(&G.regex, "c.", G.cflags) == JSTR_RE_RET_NOERROR);
+	grep_collect_file_n(&unit_twoway, &buf, "f", 1, "ab", 2, (size_t)-1);
+	CHECK(G.grep_lines.size == 1);
+	CHECK(G.grep_lines.data[0].line_num == 2);
+	CHECK(G.grep_lines.data[0].match_off == 0);
+	CHECK(G.grep_lines.data[0].match_len == 2);
+	jstr_re_free(&G.regex);
+	G.mode &= ~MODE_USE_REGEX;
 	free(G.grep_lines.data); G.grep_lines.data = NULL;
 	unit_jfree(&buf);
 	SPEC_SYMBOL(grep_collect_file_n);

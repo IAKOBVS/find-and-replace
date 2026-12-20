@@ -152,9 +152,11 @@ int
 main(void)
 {
 	unit_heap_alloc_failure();
+	unit_thread_failure(1);
 	unit_thread_failure(2);
 	unit_thread_failure(3);
 	unit_thread_failure(4);
+	unit_thread_failure(5);
 	unit_thread_failure(6);
 	pipeline_set_workers(1);
 	CHECK(pipeline_start() == 0);

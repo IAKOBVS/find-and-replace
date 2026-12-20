@@ -64,10 +64,18 @@ int
 main(void)
 {
 	preview_cache_reset();
+	preview_cache_push_line();
+	CHECK(preview_cache.size == 0);
 	unit_jset(&render_buf, "abc");
 	preview_cache_push_line();
 	CHECK(preview_cache.size == 1);
 	CHECK(preview_cache.lines[0].bytes.size == 3);
+	for (size_t i = 1; i <= PREVIEW_CACHE_LINE_MAX; ++i) {
+		unit_jset(&render_buf, "x");
+		preview_cache_push_line();
+	}
+	CHECK(preview_cache.full == 1);
+	preview_cache_reset();
 	SPEC_SYMBOL(preview_cache_push_line);
 	UNIT_DONE();
 }

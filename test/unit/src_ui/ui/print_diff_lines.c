@@ -69,6 +69,29 @@ main(void)
 	char path[PATH_MAX]; UNIT_TMP(path, "cap");
 	UNIT_CAPTURE_BEGIN(path);
 	print_diff_lines("ab", 2, &r, 1, "", 0, "", 0, "", 0, "f", 1, 1, 0);
+
+	range_ty multi[] = { {1, 3}, {2, 5}, {4, 4}, {6, 8}, {9, 12}, {30, 32} };
+	const char multiline[] = "abcdef\nghij\nkl\n";
+	SECTION("ranges advance, re-enter unmatched, and skip past line end");
+	print_diff_lines(multiline, strlen(multiline), multi, 6, "", 0, "", 0, "", 0, "f", 1, 1, 1);
+
+	SECTION("final line without newline");
+	range_ty late = {1, 2};
+	print_diff_lines("xy", 2, &late, 1, "", 0, "", 0, "", 0, "f", 1, 1, 0);
+
+	SECTION("trailing newline with trailing_nl clear");
+	print_diff_lines("one\n", 4, &r, 1, "", 0, "", 0, "", 0, "f", 1, 1, 0);
+
+	SECTION("capturing into a full cache stops rendering mid-buffer");
+	preview_capturing = 1;
+	preview_cache.full = 1;
+	print_diff_lines("one\ntw", 6, &r, 1, "", 0, "", 0, "", 0, "f", 1, 1, 0);
+	print_diff_lines("tw", 2, &r, 1, "", 0, "", 0, "", 0, "f", 1, 1, 0);
+	print_diff_lines("one\n", 4, &r, 1, "", 0, "", 0, "", 0, "f", 1, 1, 1);
+	print_diff_lines("", 0, NULL, 0, "", 0, "", 0, "", 0, "f", 1, 1, 1);
+	preview_cache.full = 0;
+	preview_capturing = 0;
+
 	UNIT_CAPTURE_END();
 	char cap_buf[1024];
 	CHECK(unit_read_file(path, cap_buf, sizeof cap_buf) > 0);

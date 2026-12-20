@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "/home/james/.local/src/iakobvs-workspace/find-and-replace/test/build/integration/pipeline" pipeline_unit "$@"

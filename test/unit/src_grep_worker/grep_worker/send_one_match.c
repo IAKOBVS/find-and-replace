@@ -71,6 +71,14 @@ main(void)
 	CHECK(batch[0].line_num == 9 && batch[0].content_len == 3);
 	CHECK(batch[0].match_off == 0 && batch[0].match_len == 3);
 	CHECK(memcmp(batch[0].owner, "f\0abc", 5) == 0);
+	/* Match offset past the end is clamped to the start of the line. */
+	send_one_match("f", 1, 10, "abc", 3, 99, 99, 1);
+	CHECK(batch_n == 2);
+	CHECK(batch[1].match_off == 0 && batch[1].match_len == 3);
+	/* Match length past the end is clamped to the remaining bytes. */
+	send_one_match("f", 1, 11, "abc", 3, 1, 99, 1);
+	CHECK(batch_n == 3);
+	CHECK(batch[2].match_off == 1 && batch[2].match_len == 2);
 	batch_discard();
 	SPEC_SYMBOL(send_one_match);
 	UNIT_DONE();

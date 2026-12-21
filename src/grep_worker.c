@@ -7,6 +7,7 @@
 #include "procfs.h"
 #include "ui.h"
 #include "spsc.h"
+#include "far_assert.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -156,6 +157,7 @@ cfg_compile(grep_cfg_ty *R msg)
 		C.have_inc = 1;
 	if (C.exclude_len > 0 && jstr_re_comp(&C.exc_re, C.exclude, C.cflags) == JSTR_RE_RET_NOERROR)
 		C.have_exc = 1;
+	FAR_ASSERT(msg->find == NULL && msg->files == NULL);
 }
 
 /**
@@ -289,6 +291,7 @@ batch_flush(void)
 {
 	if (batch_n == 0)
 		return;
+	FAR_ASSERT(batch_n <= GREP_BATCH_MAX);
 	far_grep_msg_ty *const msg = grep_msg_alloc();
 	msg->kind = FAR_GREP_MATCH;
 	msg->gen = batch_gen;
@@ -337,6 +340,8 @@ send_one_match(const char *R fname, size_t fname_len, size_t line,
 		moff = 0;
 	if (mlen > len - moff)
 		mlen = len - moff;
+	FAR_ASSERT(moff <= len);
+	FAR_ASSERT(mlen <= len - moff);
 	char *const block = (char *)malloc(fname_len + 1 + len + 1);
 	if (jstr_unlikely(!block))
 		return;
@@ -554,6 +559,7 @@ cache_add(const char *R fname, size_t fname_len, size_t size, unsigned int mode,
 		file->state = CACHE_CACHED;
 		cache_bytes += file->content.size;
 	}
+	FAR_ASSERT(cache_size <= cache_cap);
 	return file;
 }
 

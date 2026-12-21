@@ -2471,18 +2471,35 @@ terminal_rows(void)
 static void
 ui_drain_root(root_ctx_ty *R root)
 {
-	if (root != NULL) {
+	const size_t workers = pipeline_worker_count();
+	if (root != NULL)
 		atomic_store_explicit(&root->cancel, true, memory_order_release);
-		while (atomic_load_explicit(&root->workers_done, memory_order_acquire) <
-		       pipeline_worker_count()) {
+	for (;;) {
+		int drained = 0;
+		for (size_t w = 0; w < workers; ++w) {
+			far_result_ty *res;
+			while ((res = pipeline_done_try_recv(w)) != NULL) {
+				ui_result_free(res);
+				drained = 1;
+			}
+			/* Keep consuming D batches while waiting: a worker
+			 * blocked on a full grep_msg queue can never observe
+			 * the cancel flag, and would stall workers_done. */
+			far_grep_msg_ty *msg;
+			while ((msg = pipeline_grep_msg_try_recv(w)) != NULL) {
+				for (size_t i = 0; i < msg->count; ++i)
+					free(msg->lines[i].owner);
+				grep_msg_release(w, msg);
+				drained = 1;
+			}
+		}
+		if (root == NULL ||
+		    atomic_load_explicit(&root->workers_done, memory_order_acquire) >= workers)
+			break;
+		if (!drained) {
 			struct timespec ts = { 0, 1000000 };
 			nanosleep(&ts, NULL);
 		}
-	}
-	for (size_t w = 0; w < pipeline_worker_count(); ++w) {
-		far_result_ty *res;
-		while ((res = pipeline_done_try_recv(w)) != NULL)
-			ui_result_free(res);
 	}
 }
 

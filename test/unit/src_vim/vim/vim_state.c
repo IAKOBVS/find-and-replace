@@ -65,8 +65,10 @@ main(void)
 {
 	vim_set_state(VIM_NORMAL);
 	CHECK(vim_is_insert_mode() == 0);
+	CHECK(vim_state() == VIM_NORMAL);
 	vim_set_state(VIM_INSERT);
 	CHECK(vim_is_insert_mode() == 1);
+	CHECK(vim_state() == VIM_INSERT);
 	SPEC_SYMBOL(vim_state);
 	UNIT_DONE();
 }

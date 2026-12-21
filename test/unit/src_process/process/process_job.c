@@ -80,6 +80,13 @@ main(void)
 	CHECK(res.out != NULL && res.out->size == 3 && memcmp(res.out->data, "Xb\n", 3) == 0);
 	if (res.out) unit_jfree(res.out);
 	if (buf) unit_jfree(buf);
+	/* A replacement far larger than the file makes the reserve fail. */
+	buf = NULL;
+	memset(&res, 0, sizeof res);
+	CHECK(process_job(&unit_twoway, &buf, path, strlen(path), &st, "a", 1, "X",
+	                  (size_t)-1 / 2, CONFIRM_NONE, &res) == JSTR_RET_SUCC);
+	CHECK(res.err == 1);
+	if (buf) unit_jfree(buf);
 	unlink(path);
 	SPEC_SYMBOL(process_job);
 	UNIT_DONE();

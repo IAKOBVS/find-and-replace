@@ -74,6 +74,8 @@ main(void)
 	far_result_ty *r = pipeline_done_try_recv(0);
 	CHECK(r != NULL && r->kind == FAR_RES_EOS);
 	if (r) ui_result_free(r);
+	/* A second call sees eos_sent already set and releases its result. */
+	maybe_send_eos(&unit_root, 0);
 	SPEC_SYMBOL(maybe_send_eos);
 	UNIT_DONE();
 }

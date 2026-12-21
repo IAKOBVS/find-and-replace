@@ -4,6 +4,7 @@
 #include "traverse.h"
 #include "process.h"
 #include "pipeline.h"
+#include "far_assert.h"
 
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -38,6 +39,7 @@ static int
 traverse_emit(root_ctx_ty *R root, const char *R path, size_t path_len,
               const struct stat *st, far_job_kind_ty kind, const file_ty *mem_file)
 {
+	FAR_ASSERT(path != NULL || path_len == 0);
 	far_job_ty *job = NULL;
 	int ret = JSTR_RET_ERR;
 	if (jstr_unlikely(atomic_load_explicit(&root->cancel, memory_order_acquire)))
@@ -185,6 +187,7 @@ traverse_thread(void *arg)
 		atomic_store_explicit(&root->total, root->seq, memory_order_release);
 		atomic_store_explicit(&root->phase, ROOT_ENUMERATED, memory_order_release);
 		atomic_store_explicit(&root->ftw_ret, ret, memory_order_release);
+		FAR_ASSERT(atomic_load_explicit(&root->total, memory_order_relaxed) == root->seq);
 		root->eos.seq = root->seq;
 		root->eos.kind = FAR_JOB_EOS;
 		root->eos.path = NULL;
@@ -192,6 +195,7 @@ traverse_thread(void *arg)
 		root->eos.root = root;
 		root->eos.mem_file = NULL;
 		memset(&root->eos.st, 0, sizeof root->eos.st);
+		FAR_ASSERT(root->eos.kind == FAR_JOB_EOS && root->eos.root == root);
 		if (jstr_unlikely(pipeline_work_send(&root->eos) != 0))
 			atomic_fetch_add_explicit(&root->prod_errs, 1, memory_order_relaxed);
 	}

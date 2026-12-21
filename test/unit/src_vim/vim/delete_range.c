@@ -67,6 +67,16 @@ main(void)
 	unit_jset(&buf, "abcdef");
 	delete_range(&buf, 1, 3);
 	CHECK(buf.size == 4 && memcmp(buf.data, "adef", 4) == 0);
+	/* Guard branches: NULL buffer, empty/reversed range, start past end. */
+	delete_range(NULL, 0, 1);
+	delete_range(&buf, 2, 2);
+	CHECK(buf.size == 4 && memcmp(buf.data, "adef", 4) == 0);
+	delete_range(&buf, 9, 10);
+	CHECK(buf.size == 4 && memcmp(buf.data, "adef", 4) == 0);
+	/* end past the buffer end is clamped. */
+	unit_jset(&buf, "abc");
+	delete_range(&buf, 1, 99);
+	CHECK(buf.size == 1 && memcmp(buf.data, "a", 1) == 0);
 	unit_jfree(&buf);
 	SPEC_SYMBOL(delete_range);
 	UNIT_DONE();

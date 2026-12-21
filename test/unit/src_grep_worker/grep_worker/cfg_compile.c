@@ -71,6 +71,36 @@ main(void)
 	CHECK(C.gen == 7 && C.ready == 1 && C.find_len == 2 && C.limit == 4);
 	CHECK(msg.find == NULL && msg.files == NULL);
 	CHECK(cfg_accept("xy", 2) == 1 && cfg_accept("zz", 2) == 0);
+
+	/* An include regex that does not compile leaves have_inc clear. */
+	memset(&msg, 0, sizeof msg);
+	msg.find = strdup("ab"); msg.find_len = 2;
+	msg.include = strdup("["); msg.include_len = 1;
+	cfg_compile(&msg);
+	CHECK(C.have_inc == 0);
+
+	/* Valid include/exclude compile and set their flags. */
+	memset(&msg, 0, sizeof msg);
+	msg.find = strdup("ab"); msg.find_len = 2;
+	msg.include = strdup("a.*"); msg.include_len = 3;
+	msg.exclude = strdup("z+"); msg.exclude_len = 2;
+	cfg_compile(&msg);
+	CHECK(C.have_inc == 1 && C.have_exc == 1);
+
+	/* A second snapshot frees the compiled include/exclude regexes. */
+	memset(&msg, 0, sizeof msg);
+	msg.find = strdup("ab"); msg.find_len = 2;
+	msg.include = strdup("b"); msg.include_len = 1;
+	cfg_compile(&msg);
+	CHECK(C.have_inc == 1 && C.have_exc == 0);
+
+	/* In regex mode an invalid find leaves the worker not-ready. */
+	memset(&msg, 0, sizeof msg);
+	msg.find = strdup("["); msg.find_len = 1;
+	msg.use_regex = 1;
+	cfg_compile(&msg);
+	CHECK(C.ready == 0);
+
 	cfg_clear();
 	SPEC_SYMBOL(cfg_compile);
 	UNIT_DONE();

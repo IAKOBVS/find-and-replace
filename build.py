@@ -101,8 +101,9 @@ EXTRA_CFLAGS = os.environ.get("EXTRA_CFLAGS", "")
 DEFAULT_LDFLAGS = os.environ.get("LDFLAGS", f"-L{JSTRING_LIB} -pthread")
 ASAN_LDFLAGS = f"-L{JSTRING_LIB} -pthread -fsanitize=address,undefined"
 TSAN_LDFLAGS = f"-L{JSTRING_LIB} -pthread -fsanitize=thread,undefined"
-ASAN_OPT = "-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer"
-TSAN_EXTRA = "-fsanitize=thread -g -DFAR_USE_PTHREAD=1 -fsanitize=undefined -fno-omit-frame-pointer"
+ASAN_OPT = "-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -DENABLE_ASSERTS"
+TSAN_EXTRA = "-O1 -g -fsanitize=thread,undefined -DFAR_USE_PTHREAD=1 -fno-omit-frame-pointer -DENABLE_ASSERTS"
+ANALYZE_CHECKS = "-*,clang-analyzer-*"
 HELPER_CFLAGS = f"{WARN} -O2"
 COMMON_TEST_CFLAGS = " ".join(
     (
@@ -115,6 +116,7 @@ COMMON_TEST_CFLAGS = " ".join(
         "-Wno-unused-function",
         "-Wno-unused-variable",
         "-Wno-unused-but-set-variable",
+        "-DENABLE_ASSERTS",
     )
 )
 UNIT_CFLAGS = f"-Itest/unit {COMMON_TEST_CFLAGS}"
@@ -172,7 +174,7 @@ class Variant:
         if self.extra_cflags:
             flags.append(self.extra_cflags)
         if self.coverage:
-            flags.extend(("-O0", "--coverage"))
+            flags.extend(("-O0", "--coverage", "-DENABLE_ASSERTS"))
         return " ".join(flags)
 
     @property
@@ -276,6 +278,10 @@ def unit_exclude_module(source: Path, group: str) -> str:
 
 def unit_binary(group: str) -> Path:
     return UNIT_BIN_DIR / group
+
+
+def coverage_unit_output(source: Path, group: str, module: str, variant: Variant) -> Path:
+    return variant.test_bin_dir / "unit" / "cases" / group / module / source.stem
 
 
 def integration_output(source: Path, group: str, suite: str, variant: Variant) -> Path:
@@ -547,6 +553,24 @@ def generate_ninja(variants: Sequence[Variant]) -> tuple[Variant, ...]:
         lines.append(f"build {ninja_path(binary)}: phony {paths_text(case_bins)}")
         unit_binaries.append(binary)
 
+    if variants[0].coverage:
+        coverage_variant = variants[0]
+        coverage_units: list[Path] = []
+        for source, group, module in unit_sources():
+            exclude = unit_exclude_module(source, group)
+            output = coverage_unit_output(source, group, module, coverage_variant)
+            emit(
+                output,
+                "unit",
+                (source, *non_main_objects(coverage_variant, exclude)),
+                {
+                    "unit_cflags": f"{UNIT_CFLAGS} {coverage_variant.cflags}",
+                    "unit_ldflags": f"{UNIT_LDFLAGS} --coverage",
+                },
+            )
+            coverage_units.append(output)
+        lines.append(f"build unit-coverage-build: phony {paths_text(coverage_units)}")
+
     integration_binaries: list[Path] = []
     normal_variant_emitted = any(variant.name == "normal" for variant in variants)
     for group in INTEGRATION_GROUPS:
@@ -780,6 +804,18 @@ def command_sanitizer(args: BuildArgs) -> int:
     return 1 if failed else 0
 
 
+def command_safety(args: BuildArgs) -> int:
+    del args
+    executable = shutil.which("clang-tidy")
+    if executable is None:
+        raise BuildError("clang-tidy is not installed or not in PATH")
+    write_compile_commands(ROOT / "compile_commands.json")
+    return run_command(
+        (executable, "-p", str(ROOT), f"--checks={ANALYZE_CHECKS}", *SRCS),
+        check=False,
+    )
+
+
 def command_sanitized_integration(args: BuildArgs) -> int:
     kind = args.kind
     kinds = ("tsan", "asan") if kind == "all" else (kind,)
@@ -916,10 +952,18 @@ def build_parser() -> argparse.ArgumentParser:
     add_jobs(all_command)
     all_command.add_argument("--fuzz", type=int, default=DEFAULT_FUZZ)
 
-    for name in ("asan", "tsan"):
+    for name, kind in (
+        ("asan", "asan"),
+        ("tsan", "tsan"),
+        ("asan-ubsan", "asan"),
+        ("tsan-ubsan", "tsan"),
+    ):
         sanitizer = commands.add_parser(name, help=f"build and run {name} unit tests")
         add_jobs(sanitizer)
-        sanitizer.set_defaults(kind=name)
+        sanitizer.set_defaults(kind=kind)
+
+    commands.add_parser("safety", help="run clang-tidy static analysis over production sources")
+    commands.add_parser("analyze", help="alias for safety")
 
     integration = commands.add_parser("sanitized-integration", help="run integration suites under sanitizers")
     add_jobs(integration)
@@ -991,6 +1035,10 @@ HANDLERS: dict[str, Handler] = {
     "all": command_all,
     "asan": command_sanitizer,
     "tsan": command_sanitizer,
+    "asan-ubsan": command_sanitizer,
+    "tsan-ubsan": command_sanitizer,
+    "safety": command_safety,
+    "analyze": command_safety,
     "sanitized-integration": command_sanitized_integration,
     "test-all": command_all,
     "bench": command_bench,

@@ -2,6 +2,7 @@
 /* Copyright (c) 2023-2026 James Tirta Halim <tirtajames45 at gmail dot com> */
 
 #include "spsc.h"
+#include "far_assert.h"
 
 #include <sched.h>
 #include <stdlib.h>
@@ -75,6 +76,7 @@ spsc_chan_init(spsc_chan_ty *c, void **slots, size_t cap)
 	atomic_init(&c->head, 0);
 	atomic_init(&c->tail, 0);
 	atomic_init(&c->closed, false);
+	FAR_ASSERT((c->cap & c->mask) == 0);
 	return 0;
 }
 
@@ -181,6 +183,7 @@ spsc_chan_send(spsc_chan_ty *c, void *v)
 		if (atomic_load_explicit(&c->closed, memory_order_acquire))
 			return -1;
 		const size_t head = atomic_load_explicit(&c->head, memory_order_acquire);
+		FAR_ASSERT(head <= tail);
 		if (tail - head < c->cap) {
 			c->slots[tail & c->mask] = v;
 			atomic_store_explicit(&c->tail, tail + 1, memory_order_release);
@@ -251,6 +254,8 @@ spsc_chan_recv(spsc_chan_ty *c)
 	for (;;) {
 		const size_t tail = atomic_load_explicit(&c->tail, memory_order_acquire);
 		if (head != tail) {
+			FAR_ASSERT(head < tail);
+			FAR_ASSERT(tail - head <= c->cap);
 			void *v = c->slots[head & c->mask];
 			atomic_store_explicit(&c->head, head + 1, memory_order_release);
 			return v;
@@ -287,6 +292,8 @@ spsc_chan_try_recv(spsc_chan_ty *c)
 	const size_t tail = atomic_load_explicit(&c->tail, memory_order_acquire);
 	if (head == tail)
 		return NULL;
+	FAR_ASSERT(head < tail);
+	FAR_ASSERT(tail - head <= c->cap);
 	void *v = c->slots[head & c->mask];
 	atomic_store_explicit(&c->head, head + 1, memory_order_release);
 	return v;

@@ -33,10 +33,34 @@ GCOV_PREFIX="$COVERAGE_DIR"
 export GCOV_PREFIX GCOV_PREFIX_STRIP
 export PROG="$BUILD_DIR/$PROG"
 
-# Run all tests (parallel via test runner)
+# The per-function unit cases compile a production source directly into the
+# case object. Build them against the coverage variant (the ninja file still
+# describes that variant here) and run them so their counters land next to
+# the other coverage data.
+echo "=== Running unit cases (coverage) ==="
+ninja unit-coverage-build >/dev/null
+find "$BUILD_DIR/tests/unit/cases" -type f -perm -u+x | while IFS= read -r case_bin; do
+	# stdin must not be the find pipe: some cases read stdin and would eat
+	# the remaining file list.
+	timeout 30 "$case_bin" </dev/null >/dev/null 2>&1 || true
+done
+
+# Run all tests (parallel via test runner). Keep fuzzing bounded by default;
+# set FZ to run more iterations. The integration harness here is the normal
+# (non-assert) build, so FAR_EXPECT_ASSERTS must stay unset: the crash-child
+# cases would corrupt state and hang without asserts.
 echo "=== Running all tests ==="
-./run-tests 2>/dev/null || true
+FZ=${FZ:-0} ./run-tests 2>/dev/null || true
 wait
+
+# The pipeline unit suites link the coverage-instrumented objects, but the
+# case harness forks and _exit()s, which skips gcov's atexit dump. Re-run them
+# in-process (FAR_CASES_INPROCESS) so their counters are recorded. The coverage
+# variant is built with ENABLE_ASSERTS, so opt the crash-child cases in here.
+for suite in spsc_unit spmc_unit pipeline_unit tsan_stress; do
+	FAR_CASES_INPROCESS=1 FAR_EXPECT_ASSERTS=1 \
+		"$BUILD_DIR/tests/pipeline_bin/$suite" >/dev/null 2>&1 || true
+done
 
 # Generate gcov report under .coverage/gcov
 echo ""
@@ -142,6 +166,16 @@ for src in $SRCS; do
     tp2=$(awk -v k="$bk" -v t="$bt" 'BEGIN{printf "%.1f", (t ? 100*k/t : 0)}')
     printf '  %-10s lines %s%% (%d/%d)   branches %s%%/%s%% (%d)\n' "$src" "$lp" "$le" "$((le+lm))" "$bp2" "$tp2" "$bt"
 done
+
+echo ""
+echo "=== Combined unit + integration coverage ==="
+coverage_sources=""
+for src in $SRCS; do
+    coverage_sources="$coverage_sources --source $src"
+done
+# shellcheck disable=SC2086
+python3 "$DIR/test/support/gcov_summary.py" \
+    --root "$DIR" --object-dir "$BUILD_DIR" $coverage_sources
 
 echo ""
 echo "=== Lines NOT covered ==="

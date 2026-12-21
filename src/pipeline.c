@@ -10,6 +10,7 @@
 #include "spmc.h"
 #include "spsc.h"
 #include "thread_compat.h"
+#include "far_assert.h"
 
 #include <errno.h>
 #include <stdalign.h>
@@ -199,8 +200,10 @@ pipeline_set_workers(size_t count)
 size_t
 pipeline_worker_count(void)
 {
-	if (P.worker_count != 0)
+	if (P.worker_count != 0) {
+		FAR_ASSERT(P.worker_count >= 1);
 		return P.worker_count;
+	}
 	if (P.requested_workers != 0)
 		return P.requested_workers;
 	return default_workers();
@@ -332,8 +335,10 @@ pipeline_worker_eos_mark(size_t worker, unsigned long epoch)
 		if (atomic_compare_exchange_weak_explicit(&P.workers[worker].eos_epoch,
 		                                          &last, epoch,
 		                                          memory_order_acq_rel,
-		                                          memory_order_relaxed))
+		                                          memory_order_relaxed)) {
+			FAR_ASSERT(last < epoch);
 			return 1;
+		}
 	}
 	return 0;
 }
@@ -1030,6 +1035,7 @@ free_state(void)
 	P.work_slots = NULL;
 	P.worker_count = 0;
 	P.grep_count = 0;
+	FAR_ASSERT(P.workers == NULL);
 }
 
 /**
@@ -1204,6 +1210,8 @@ pipeline_start(void)
 		return -1;
 	}
 	atomic_store_explicit(&pipe_life, PIPE_RUNNING, memory_order_release);
+	FAR_ASSERT(P.grep_count == P.worker_count);
+	FAR_ASSERT(atomic_load_explicit(&pipe_life, memory_order_acquire) == PIPE_RUNNING);
 	return 0;
 }
 
@@ -1239,6 +1247,7 @@ pipeline_shutdown(void)
 	free_state();
 #endif
 	atomic_store_explicit(&pipe_life, PIPE_STOPPED, memory_order_release);
+	FAR_ASSERT(atomic_load_explicit(&pipe_life, memory_order_acquire) == PIPE_STOPPED);
 }
 
 /**
@@ -1265,6 +1274,8 @@ pipeline_shutdown(void)
 static void
 process_result(far_result_ty *R res, root_ctx_ty *R root, int *R failed, int *R canceled)
 {
+	FAR_ASSERT(res != NULL);
+	FAR_ASSERT(root != NULL);
 	if (!*canceled && !res->canceled) {
 		if (res->pr.err) {
 			if (root->a->confirm_phase == CONFIRM_SCAN) {
@@ -1309,6 +1320,7 @@ process_result(far_result_ty *R res, root_ctx_ty *R root, int *R failed, int *R 
 int
 pipeline_run(root_ctx_ty *R root)
 {
+	FAR_ASSERT(root != NULL);
 	if (jstr_unlikely(atomic_load_explicit(&pipe_life, memory_order_acquire) != PIPE_RUNNING) && pipeline_start() != 0)
 		return JSTR_RET_ERR;
 	atomic_init(&root->cancel, false);
@@ -1366,6 +1378,8 @@ pipeline_run(root_ctx_ty *R root)
 		else
 			spsc_backoff(&spin);
 	}
+	FAR_ASSERT(eos >= 1);
+	FAR_ASSERT(data_results == atomic_load_explicit(&root->total, memory_order_acquire));
 	atomic_store_explicit(&root->phase, ROOT_DONE, memory_order_release);
 	root->a->err_count += atomic_load_explicit(&root->prod_errs, memory_order_acquire);
 	ret = atomic_load_explicit(&root->ftw_ret, memory_order_acquire);

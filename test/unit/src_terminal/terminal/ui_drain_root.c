@@ -60,16 +60,40 @@ unit_pipeline_reset(void)
 }
 
 
+static void *
+unit_wake_workers(void *unused)
+{
+	(void)unused;
+	struct timespec ts = { 0, 5000000 };
+	nanosleep(&ts, NULL);
+	atomic_store(&unit_root.workers_done, pipeline_worker_count());
+	return NULL;
+}
+
 int
 main(void)
 {
 	unit_pipeline_reset();
 	unit_root_init();
-	atomic_store(&unit_root.workers_done, pipeline_worker_count());
+	/* A queued D batch must be drained while waiting for workers_done:
+	 * otherwise a worker blocked on a full grep_msg queue stalls forever. */
+	far_grep_msg_ty *pending = calloc(1, sizeof *pending);
+	CHECK(pending != NULL);
+	pending->kind = FAR_GREP_MATCH;
+	pending->count = 1;
+	pending->lines[0].owner = strdup("drained");
+	CHECK(pending->lines[0].owner != NULL);
+	CHECK(pipeline_grep_msg_send(0, pending) == 0);
+	/* workers_done starts at zero, so ui_drain_root waits for the helper. */
+	pthread_t wake;
+	CHECK(pthread_create(&wake, NULL, unit_wake_workers, NULL) == 0);
+	ui_drain_root(&unit_root);
+	CHECK(pthread_join(wake, NULL) == 0);
+	CHECK(atomic_load(&unit_root.cancel) == true);
+	CHECK(pipeline_grep_msg_try_recv(0) == NULL);
 	far_result_ty *res = calloc(1, sizeof *res);
 	CHECK(pipeline_done_send(0, res) == 0);
 	ui_drain_root(&unit_root);
-	CHECK(atomic_load(&unit_root.cancel) == true);
 	CHECK(pipeline_done_try_recv(0) == NULL);
 	SPEC_SYMBOL(ui_drain_root);
 	UNIT_DONE();

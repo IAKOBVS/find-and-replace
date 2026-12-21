@@ -6,6 +6,7 @@
 #include "pipeline.h"
 #include "spsc.h"
 #include "ui.h"
+#include "far_assert.h"
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -52,6 +53,8 @@ grep_scan_to_buf(const jstr_twoway_ty *R t, const jstr_ty *R buf,
                  const char *R find, size_t find_len,
                  jstr_ty *R out, int *R matched_out)
 {
+	FAR_ASSERT(t != NULL);
+	FAR_ASSERT(buf != NULL);
 	*matched_out = 0;
 	if (find_len == 0)
 		return JSTR_RET_SUCC;
@@ -59,6 +62,7 @@ grep_scan_to_buf(const jstr_twoway_ty *R t, const jstr_ty *R buf,
 	const size_t n = buf->size;
 	const char *p = d;
 	for (size_t line = 1;; ++line) {
+		FAR_ASSERT(p >= d && p <= d + n);
 		const char *nl = memchr(p, '\n', (size_t)(d + n - p));
 		const size_t line_len = (nl != NULL) ? (size_t)(nl - p) : (size_t)(d + n - p);
 		const char *const line_data = line_len ? p : "";
@@ -81,6 +85,7 @@ grep_scan_to_buf(const jstr_twoway_ty *R t, const jstr_ty *R buf,
 			}
 		}
 		if (matched) {
+			FAR_ASSERT(moff <= line_len && mlen <= line_len - moff);
 			*matched_out = 1;
 			if (jstr_chk(ui_format_grep_line(out, fname, fname_len, line, line_data, line_len, moff, mlen)))
 				JSTR_RETURN_ERR(JSTR_RET_ERR);
@@ -163,6 +168,7 @@ grep_collect_file_n(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char 
 			G.grep_lines.data[G.grep_lines.size].match_off = moff;
 			G.grep_lines.data[G.grep_lines.size].match_len = mlen;
 			++G.grep_lines.size;
+			FAR_ASSERT(G.grep_lines.size <= G.grep_lines.cap);
 			if (G.grep_lines.size >= limit)
 				return;
 		}
@@ -233,6 +239,8 @@ process_buffer_compute(const jstr_twoway_ty *R t, jstr_ty *R buf,
                        const char *R rplc, const size_t rplc_len,
                        size_t *R out_changed)
 {
+	FAR_ASSERT(buf != NULL);
+	FAR_ASSERT(out_changed != NULL);
 	union u {
 		size_t zu;
 		jstr_re_off_ty d;
@@ -254,6 +262,7 @@ process_buffer_compute(const jstr_twoway_ty *R t, jstr_ty *R buf,
 	if (buf->size && buf->data[buf->size - 1] != '\n')
 		DIE_IF(jstr_chk(jstr_pushback_j(buf, '\n')), "%s", "Out of memory.\n");
 	*out_changed = changed.zu;
+	FAR_ASSERT(buf->size <= buf->capacity);
 	return JSTR_RET_SUCC;
 }
 
@@ -294,6 +303,7 @@ process_job(const jstr_twoway_ty *R t, jstr_ty **R buf,
             const size_t rplc_len, confirm_phase_ty confirm_phase,
             process_result_ty *R res)
 {
+	FAR_ASSERT(res != NULL);
 	jstr_ty *tmp = NULL;
 	memset(res, 0, sizeof *res);
 	res->st = *st;
@@ -597,6 +607,7 @@ result_alloc(size_t worker)
 static void
 maybe_send_eos(root_ctx_ty *R root, size_t worker)
 {
+	FAR_ASSERT(root != NULL);
 	if (!atomic_load_explicit(&root->eos_taken, memory_order_acquire))
 		return;
 	atomic_store_explicit(&root->phase, ROOT_DRAINING, memory_order_release);
@@ -605,6 +616,8 @@ maybe_send_eos(root_ctx_ty *R root, size_t worker)
 	if (atomic_load_explicit(&root->jobs_done, memory_order_acquire) <
 	    atomic_load_explicit(&root->total, memory_order_acquire))
 		return;
+	FAR_ASSERT(atomic_load_explicit(&root->jobs_done, memory_order_relaxed) >=
+	       atomic_load_explicit(&root->total, memory_order_relaxed));
 	far_result_ty *const eos = result_alloc(worker);
 	eos->kind = FAR_RES_EOS;
 	if (root->grep_live) {
@@ -675,6 +688,7 @@ far_thread_ret_ty
 process_thread(void *arg)
 {
 	const size_t worker = (size_t)(uintptr_t)arg;
+	FAR_ASSERT(worker < pipeline_worker_count());
 	jstr_ty *buf = NULL;
 	unsigned long seen_epoch = 0;
 	for (;;) {
@@ -834,6 +848,7 @@ far_compile(jstr_twoway_ty *R t, const char *R find, size_t find_len, const char
 		G.compiled_cflags = G.cflags;
 		G.mode |= MODE_COMPILED;
 	}
+	FAR_ASSERT((G.mode & MODE_COMPILED) != 0);
 	return JSTR_RET_SUCC;
 }
 

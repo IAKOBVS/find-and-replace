@@ -93,6 +93,27 @@ main(void)
 	cache[0].fname_len = strlen(cache[0].fname);
 	rescan_all(0);
 	free(cache[0].fname);
+	/* A cached entry is rescanned from memory without touching the disk. */
+	unit_write_file(path, "hit\n", 4);
+	cache[0].state = CACHE_CACHED;
+	cache[0].size = 123;
+	cache[0].fname = strdup(path);
+	cache[0].fname_len = strlen(cache[0].fname);
+	unit_jset(&cache[0].content, "hit\n");
+	rescan_all(0);
+	CHECK(cache[0].size == 123);
+	jstr_free_j(&cache[0].content);
+	free(cache[0].fname);
+	/* A readable stat but failing read is skipped, not fatal. */
+	if (geteuid() != 0) {
+		CHECK(chmod(path, 0) == 0);
+		cache[0].state = CACHE_DISK_ONLY;
+		cache[0].fname = strdup(path);
+		cache[0].fname_len = strlen(cache[0].fname);
+		rescan_all(0);
+		free(cache[0].fname);
+		CHECK(chmod(path, 0644) == 0);
+	}
 	free(cache);
 	cache = NULL;
 	cache_size = 0;

@@ -8,6 +8,7 @@
 #include "terminal.h"
 #include "ui.h"
 #include "pipeline.h"
+#include "far_assert.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -386,6 +387,7 @@ static int
 parse_long_flag(char **argv, unsigned int *i_ptr, parser_state_ty *state)
 {
 	const char *arg = argv[*i_ptr];
+	FAR_ASSERT(arg[0] == '-' && arg[1] == '-');
 	if (!strcmp(arg + 2, "include")) {
 		(*i_ptr)++;
 		if (jstr_nullchk(argv[*i_ptr]))
@@ -560,6 +562,7 @@ parse_workers_value(const char *prog, const char *s)
 		fprintf(stderr, "%s: invalid worker count '%s'.\n", prog, s != NULL ? s : "");
 		exit(EXIT_FAILURE);
 	}
+	FAR_ASSERT(v > 0);
 	return (size_t)v;
 }
 
@@ -639,6 +642,7 @@ batch_add(file_batch_ty *R batch, const char *path, const struct stat *st)
 	batch->data[batch->size].path = path;
 	batch->data[batch->size].st = *st;
 	++batch->size;
+	FAR_ASSERT(batch->size <= batch->cap);
 }
 
 /**
@@ -688,6 +692,7 @@ flush_file_batch(args_ty *a, jstr_twoway_ty *t, file_batch_ty *R batch)
 		exit(err_exit_code());
 	}
 	batch->size = 0;
+	FAR_ASSERT(batch->size == 0);
 }
 
 /* Process a target regular file or directory argument. */
@@ -891,6 +896,7 @@ run_confirm_mode(args_ty *a, jstr_twoway_ty *t, const char *raw_find, const char
 			if (file_filter_pass(file, &G.interactive_files_buf))
 				list[nfiles++] = file;
 		}
+		FAR_ASSERT(nfiles <= G.files.size);
 		if (nfiles > 0) {
 			root_ctx_ty root;
 			root.kind = FAR_ROOT_MEM;

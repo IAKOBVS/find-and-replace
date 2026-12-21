@@ -4,6 +4,7 @@
 #include "ui.h"
 #include "terminal.h"
 #include "pipeline.h"
+#include "far_assert.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -847,9 +848,11 @@ match_pushback(matches_ty *R matches,
                   size_t end,
                   const regmatch_t *rm)
 {
+	FAR_ASSERT(start <= end);
 	if (jstr_unlikely(matches->size >= matches->cap))
 		DIE_IF(matches_reserve(matches, matches->size + 1) != JSTR_RET_SUCC,
 		       "%s", "Out of memory allocating matches.\n");
+	FAR_ASSERT(matches->size < matches->cap);
 	(matches->data)[matches->size].start = start;
 	(matches->data)[matches->size].end = end;
 	if (rm)
@@ -1029,7 +1032,8 @@ line_get_start(const char *R data, size_t size, size_t idx)
 	if (idx > size)
 		idx = size;
 	nl = (const char *)jstr_memrchr(data, '\n', idx);
-	return nl ? (size_t)JSTR_PTR_DIFF(nl, data) + 1 : 0;
+	const size_t start = nl ? (size_t)JSTR_PTR_DIFF(nl, data) + 1 : 0;
+	return start;
 }
 
 /* Return one past the last byte of the line containing IDX (the index of the
@@ -1058,8 +1062,10 @@ line_get_start(const char *R data, size_t size, size_t idx)
 static size_t
 line_get_end(const char *R data, size_t size, size_t idx)
 {
+	FAR_ASSERT(idx <= size);
 	const char *nl = (const char *)memchr(data + idx, '\n', size - idx);
-	return nl ? (size_t)JSTR_PTR_DIFF(nl, data) : size;
+	const size_t end = nl ? (size_t)JSTR_PTR_DIFF(nl, data) : size;
+	return end;
 }
 
 /* Incremental 1-based line-number counter for one buffer. Requests must be
@@ -1129,6 +1135,7 @@ line_counter_get(line_counter_ty *st, size_t idx)
 		st->line = jstr_countchr_len(st->data, '\n', idx) + 1;
 	}
 	st->pos = idx;
+	FAR_ASSERT(st->pos == idx);
 	return st->line;
 }
 
@@ -1663,6 +1670,7 @@ confirm_scan_regex_matches(const jstr_ty *R buf, size_t find_len, size_t match_b
 			const size_t match_len = (size_t)(rm[0].rm_eo - rm[0].rm_so);
 			const size_t m_start = off + (size_t)rm[0].rm_so;
 			const size_t m_end = off + (size_t)rm[0].rm_eo;
+			FAR_ASSERT(m_end <= scan_size);
 			if (jstr_unlikely(G.matches.size >= match_budget)) {
 				G.preview_full = 1;
 				break;
@@ -1723,6 +1731,7 @@ confirm_scan_fixed_matches(const jstr_twoway_ty *R t, const jstr_ty *R buf, cons
 			break;
 		const size_t m_start = (size_t)JSTR_PTR_DIFF(p, buf->data);
 		const size_t m_end = m_start + find_len;
+		FAR_ASSERT(m_end <= buf->size);
 		if (jstr_unlikely(G.matches.size >= match_budget)) {
 			G.preview_full = 1;
 			break;
@@ -1849,6 +1858,7 @@ ui_scan_file(const jstr_twoway_ty *R t,
 				++j;
 			const size_t block_start = line_get_start(buf->data, buf->size, G.matches.data[i].start);
 			const size_t block_end = match_line_end(buf->data, buf->size, G.matches.data[j].start, G.matches.data[j].end);
+			FAR_ASSERT(block_end <= buf->size);
 			const size_t line = line_counter_get(&lc, G.matches.data[i].start);
 			/* Build the replacement content for this block into NEW_BUF,
 			 * tracking match ranges for old block and replacement ranges for new block. */
@@ -1858,6 +1868,8 @@ ui_scan_file(const jstr_twoway_ty *R t,
 			G.new_ranges.size = 0;
 			ranges_reserve(&G.old_ranges, num_block_matches);
 			ranges_reserve(&G.new_ranges, num_block_matches);
+			FAR_ASSERT(G.old_ranges.size == num_block_matches);
+			FAR_ASSERT(G.new_ranges.size == num_block_matches);
 			size_t p = block_start;
 			for (size_t k = i; k <= j; ++k) {
 				size_t idx = k - i;

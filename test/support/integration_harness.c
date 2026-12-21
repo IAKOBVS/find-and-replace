@@ -245,6 +245,39 @@ far_run_cases(const char *suite, int argc, char **argv)
 		integration_argv = argc > 2 ? argv + 2 : NULL;
 	}
 
+	/* Coverage tooling only: run cases in this process so gcov counters from
+	 * the case body reach the .gcda files. The normal path forks and then
+	 * _exit()s, which skips gcov's atexit dump. */
+	if (getenv("FAR_CASES_INPROCESS") != NULL) {
+		int inproc_passed = 0;
+		int inproc_failed = 0;
+		printf("\n=== %s (in-process) ===\n\n", suite);
+		for (int i = 0; i < count; ++i) {
+			if (selector != NULL && strcmp(far_cases[i].suite, selector) != 0)
+				continue;
+			if (far_is_skipped(far_cases[i].name)) {
+				printf("SKIP %s (sanitizer-incompatible)\n", far_cases[i].name);
+				continue;
+			}
+			integration_failures = 0;
+			const int rc = far_cases[i].fn(argc, argv);
+			if (rc == 0) {
+				printf("\033[32mPASS\033[0m %s\n", far_cases[i].name);
+				++inproc_passed;
+			} else {
+				printf("\033[31mFAIL\033[0m %s\n", far_cases[i].name);
+				++inproc_failed;
+			}
+			fflush(stdout);
+		}
+		printf("\n=== %s: %d passed, %d failed ===\n", suite, inproc_passed, inproc_failed);
+		fflush(stdout);
+		free(pids);
+		far_remove_tree(created);
+		far_integration_root = NULL;
+		return inproc_failed == 0 ? 0 : 1;
+	}
+
 	int launched = 0;
 	int live = 0;
 	int passed = 0;

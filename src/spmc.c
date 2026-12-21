@@ -3,6 +3,7 @@
 
 #include "spmc.h"
 #include "spsc.h"
+#include "far_assert.h"
 
 /**
  * @anchor spec_spmc_chan_init
@@ -30,6 +31,7 @@ spmc_chan_init(spmc_chan_ty *c, spmc_slot_ty *slots, size_t cap)
 {
 	if (c == NULL || slots == NULL || cap < 2 || (cap & (cap - 1)) != 0)
 		return -1;
+	FAR_ASSERT((cap & (cap - 1)) == 0 && cap >= 2);
 	c->slots = slots;
 	c->cap = cap;
 	c->mask = cap - 1;
@@ -38,6 +40,8 @@ spmc_chan_init(spmc_chan_ty *c, spmc_slot_ty *slots, size_t cap)
 		atomic_init(&slots[i].seq, i);
 	atomic_init(&c->head, 0);
 	atomic_init(&c->closed, false);
+	FAR_ASSERT((c->cap & c->mask) == 0);
+	FAR_ASSERT(c->tail == 0 && atomic_load_explicit(&c->head, memory_order_relaxed) == 0);
 	return 0;
 }
 
@@ -69,6 +73,7 @@ spmc_chan_send(spmc_chan_ty *c, void *v)
 		if (atomic_load_explicit(&c->closed, memory_order_acquire))
 			return -1;
 		spmc_slot_ty *const slot = &c->slots[c->tail & c->mask];
+		FAR_ASSERT((c->tail & c->mask) == (size_t)(slot - c->slots));
 		const size_t seq = atomic_load_explicit(&slot->seq, memory_order_acquire);
 		if (seq == c->tail) {
 			slot->v = v;
@@ -105,6 +110,7 @@ spmc_chan_recv(spmc_chan_ty *c)
 	unsigned int spin = 0;
 	const size_t pos = atomic_fetch_add_explicit(&c->head, 1, memory_order_acq_rel);
 	spmc_slot_ty *const slot = &c->slots[pos & c->mask];
+	FAR_ASSERT((pos & c->mask) == (size_t)(slot - c->slots));
 	for (;;) {
 		const size_t seq = atomic_load_explicit(&slot->seq, memory_order_acquire);
 		if (seq == pos + 1) {
@@ -149,6 +155,7 @@ spmc_chan_try_recv(spmc_chan_ty *c)
 		size_t expected = head;
 		if (atomic_compare_exchange_weak_explicit(&c->head, &expected, head + 1,
 		                                          memory_order_acq_rel, memory_order_relaxed)) {
+			FAR_ASSERT(expected == head);
 			void *const v = slot->v;
 			atomic_store_explicit(&slot->seq, head + c->cap, memory_order_release);
 			return v;

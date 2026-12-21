@@ -78,6 +78,15 @@ main(void)
 	vim_handle_key('d', &buf, &cursor, &active, &redraw, &recompile, 1);
 	CHECK(buf.size == 0);
 	CHECK(cursor <= buf.size);
+	jstr_ty empty = JSTR_INIT;
+	cursor = 0;
+	active = 0;
+	redraw = 0;
+	vim_set_state(VIM_NORMAL);
+	vim_handle_key('$', &empty, &cursor, &active, &redraw, &recompile, 1);
+	CHECK(cursor == 0);
+	CHECK(redraw == 1);
+	unit_jfree(&empty);
 	unit_jfree(&buf);
 	SPEC_SYMBOL(vim_handle_key);
 	UNIT_DONE();

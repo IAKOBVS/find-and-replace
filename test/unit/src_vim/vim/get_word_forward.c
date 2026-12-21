@@ -68,6 +68,12 @@ main(void)
 	CHECK(get_word_forward(&buf, 0) == 4);
 	CHECK(get_word_forward(&buf, 4) == 8);
 	CHECK(get_word_forward(&buf, buf.size) == buf.size);
+	unit_jset(&buf, "foo...bar baz");
+	CHECK(get_word_forward(&buf, 0) == 3);
+	CHECK(get_word_forward(&buf, 3) == 6);
+	CHECK(get_word_forward(&buf, 6) == 10);
+	unit_jset(&buf, "ab!? cd");
+	CHECK(get_word_forward(&buf, 2) == 5);
 	unit_jfree(&buf);
 	SPEC_SYMBOL(get_word_forward);
 	UNIT_DONE();

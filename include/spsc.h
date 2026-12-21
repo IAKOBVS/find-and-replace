@@ -16,7 +16,9 @@ typedef struct spsc_chan_ty {
 	atomic_bool closed;
 	int owned;
 	alignas(64) atomic_size_t head;
+	size_t ctail;
 	alignas(64) atomic_size_t tail;
+	size_t phead;
 } spsc_chan_ty;
 
 /**

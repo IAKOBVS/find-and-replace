@@ -75,6 +75,8 @@ spsc_chan_init(spsc_chan_ty *c, void **slots, size_t cap)
 	c->owned = 0;
 	atomic_init(&c->head, 0);
 	atomic_init(&c->tail, 0);
+	c->ctail = 0;
+	c->phead = 0;
 	atomic_init(&c->closed, false);
 	FAR_ASSERT((c->cap & c->mask) == 0);
 	return 0;
@@ -178,17 +180,20 @@ int
 spsc_chan_send(spsc_chan_ty *c, void *v)
 {
 	unsigned int spin = 0;
-	size_t tail = atomic_load_explicit(&c->tail, memory_order_relaxed);
+	const size_t tail = atomic_load_explicit(&c->tail, memory_order_relaxed);
+	size_t phead = c->phead;
+	FAR_ASSERT(phead <= tail);
 	for (;;) {
 		if (atomic_load_explicit(&c->closed, memory_order_acquire))
 			return -1;
-		const size_t head = atomic_load_explicit(&c->head, memory_order_acquire);
-		FAR_ASSERT(head <= tail);
-		if (tail - head < c->cap) {
+		if (tail - phead < c->cap) {
 			c->slots[tail & c->mask] = v;
 			atomic_store_explicit(&c->tail, tail + 1, memory_order_release);
+			c->phead = phead;
 			return 0;
 		}
+		phead = atomic_load_explicit(&c->head, memory_order_acquire);
+		FAR_ASSERT(phead <= tail);
 		spsc_backoff(&spin);
 	}
 }
@@ -219,9 +224,15 @@ spsc_chan_try_send(spsc_chan_ty *c, void *v)
 	if (atomic_load_explicit(&c->closed, memory_order_acquire))
 		return -1;
 	const size_t tail = atomic_load_explicit(&c->tail, memory_order_relaxed);
-	const size_t head = atomic_load_explicit(&c->head, memory_order_acquire);
-	if (tail - head >= c->cap)
-		return -1;
+	size_t phead = c->phead;
+	FAR_ASSERT(phead <= tail);
+	if (tail - phead >= c->cap) {
+		phead = atomic_load_explicit(&c->head, memory_order_acquire);
+		c->phead = phead;
+		FAR_ASSERT(phead <= tail);
+		if (tail - phead >= c->cap)
+			return -1;
+	}
 	c->slots[tail & c->mask] = v;
 	atomic_store_explicit(&c->tail, tail + 1, memory_order_release);
 	return 0;
@@ -250,19 +261,26 @@ void *
 spsc_chan_recv(spsc_chan_ty *c)
 {
 	unsigned int spin = 0;
-	size_t head = atomic_load_explicit(&c->head, memory_order_relaxed);
+	const size_t head = atomic_load_explicit(&c->head, memory_order_relaxed);
+	size_t ctail = c->ctail;
+	FAR_ASSERT(head <= ctail);
 	for (;;) {
-		const size_t tail = atomic_load_explicit(&c->tail, memory_order_acquire);
-		if (head != tail) {
-			FAR_ASSERT(head < tail);
-			FAR_ASSERT(tail - head <= c->cap);
-			void *v = c->slots[head & c->mask];
-			atomic_store_explicit(&c->head, head + 1, memory_order_release);
-			return v;
+		if (head == ctail) {
+			ctail = atomic_load_explicit(&c->tail, memory_order_acquire);
+			FAR_ASSERT(head <= ctail);
+			if (head == ctail) {
+				if (atomic_load_explicit(&c->closed, memory_order_acquire))
+					return NULL;
+				spsc_backoff(&spin);
+				continue;
+			}
 		}
-		if (atomic_load_explicit(&c->closed, memory_order_acquire))
-			return NULL;
-		spsc_backoff(&spin);
+		FAR_ASSERT(head < ctail);
+		FAR_ASSERT(ctail - head <= c->cap);
+		void *v = c->slots[head & c->mask];
+		atomic_store_explicit(&c->head, head + 1, memory_order_release);
+		c->ctail = ctail;
+		return v;
 	}
 }
 
@@ -289,11 +307,17 @@ void *
 spsc_chan_try_recv(spsc_chan_ty *c)
 {
 	const size_t head = atomic_load_explicit(&c->head, memory_order_relaxed);
-	const size_t tail = atomic_load_explicit(&c->tail, memory_order_acquire);
-	if (head == tail)
-		return NULL;
-	FAR_ASSERT(head < tail);
-	FAR_ASSERT(tail - head <= c->cap);
+	size_t ctail = c->ctail;
+	FAR_ASSERT(head <= ctail);
+	if (head == ctail) {
+		ctail = atomic_load_explicit(&c->tail, memory_order_acquire);
+		c->ctail = ctail;
+		FAR_ASSERT(head <= ctail);
+		if (head == ctail)
+			return NULL;
+	}
+	FAR_ASSERT(head < ctail);
+	FAR_ASSERT(ctail - head <= c->cap);
 	void *v = c->slots[head & c->mask];
 	atomic_store_explicit(&c->head, head + 1, memory_order_release);
 	return v;

@@ -5,6 +5,135 @@
 #define PIPELINE_H
 
 #include "stage.h"
+#include "spsc.h"
+#include "spmc.h"
+#include "thread_compat.h"
+#include "far_assert.h"
+
+#include <errno.h>
+#include <stdalign.h>
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+#define PIPELINE_DEPTH 256
+#define PIPELINE_STATIC_WORKERS 8
+#define PIPELINE_DONE_DEPTH 128
+#define PIPELINE_CMD_DEPTH 16
+#define PIPELINE_UI_DEPTH 16
+#define PIPELINE_GREP_WORK_DEPTH 64
+#define PIPELINE_GREP_MSG_DEPTH 64
+#define PIPELINE_GREP_MSG_RETURN_DEPTH 64
+#define PIPELINE_GREP_RETIRE_DEPTH 8
+#define PIPELINE_RETIRE_NODE_RETURN_DEPTH 8
+#define PIPELINE_RESULT_RETURN_DEPTH 128
+
+typedef struct b_worker_ty {
+	alignas(64) spsc_chan_ty done;
+	alignas(64) void *done_slots[PIPELINE_DONE_DEPTH];
+	alignas(64) spsc_chan_ty grep_work;
+	alignas(64) void *grep_work_slots[PIPELINE_GREP_WORK_DEPTH];
+	alignas(64) spsc_chan_ty res_return;
+	alignas(64) void *res_return_slots[PIPELINE_RESULT_RETURN_DEPTH];
+	alignas(64) atomic_ulong eos_epoch;
+	alignas(64) spsc_chan_ty grep_cfg;
+	alignas(64) void *grep_cfg_slots[PIPELINE_UI_DEPTH];
+	alignas(64) spsc_chan_ty grep_msg;
+	alignas(64) void *grep_msg_slots[PIPELINE_GREP_MSG_DEPTH];
+	alignas(64) spsc_chan_ty grep_msg_return;
+	alignas(64) void *grep_msg_return_slots[PIPELINE_GREP_MSG_RETURN_DEPTH];
+	alignas(64) spsc_chan_ty grep_retire;
+	alignas(64) void *grep_retire_slots[PIPELINE_GREP_RETIRE_DEPTH];
+	alignas(64) spsc_chan_ty retire_node_return;
+	alignas(64) void *retire_node_return_slots[PIPELINE_RETIRE_NODE_RETURN_DEPTH];
+} b_worker_ty;
+
+typedef struct pipeline_state_ty {
+	alignas(64) spsc_chan_ty cmd;
+	alignas(64) void *cmd_slots[PIPELINE_CMD_DEPTH];
+	alignas(64) spmc_chan_ty work;
+	spmc_slot_ty *work_slots;
+	alignas(64) spsc_chan_ty ui_cmd;
+	alignas(64) void *ui_cmd_slots[PIPELINE_UI_DEPTH];
+	alignas(64) spsc_chan_ty ui_ack;
+	alignas(64) void *ui_ack_slots[PIPELINE_UI_DEPTH];
+	b_worker_ty *workers;
+	far_thread_ty *process_threads;
+	far_thread_ty *grep_threads;
+	size_t worker_count;
+	size_t grep_count;
+	size_t requested_workers;
+	int workers_heap_owned;
+	far_thread_ty traversal_thread;
+	far_thread_ty ui_thread;
+} pipeline_state_ty;
+
+extern pipeline_state_ty P;
+
+/**
+ * @anchor spec_parse_env_workers
+ * @brief Parse the FAR_THREADS environment value.
+ *
+ * @details This function is part of the pipeline.c contract. It reads only
+ *          the inputs named below and writes only the documented outputs.
+ *          All pointer inputs must remain valid for the call duration.
+ *          Failures never leave a partially published queue item, file, or result.
+ * @pre The owning module is initialized and all documented preconditions hold.
+ * @param s input string.
+ * @return Computed count, width, or 1-based position; `0` when no value is available.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
+ * @par Side Effects:
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
+ * @par Threading and Reentrancy:
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline size_t
+parse_env_workers(const char *s)
+{
+	if (s == NULL || *s == '\0')
+		return 0;
+	char *end;
+	errno = 0;
+	const unsigned long v = strtoul(s, &end, 10);
+	if (errno != 0 || *end != '\0' || v == 0)
+		return 0;
+	return (size_t)v;
+}
+
+/**
+ * @anchor spec_default_workers
+ * @brief Compute the default B worker count.
+ *
+ * @details This function is part of the pipeline.c contract. It reads only
+ *          the inputs named below and writes only the documented outputs.
+ *          All pointer inputs must remain valid for the call duration.
+ *          Failures never leave a partially published queue item, file, or result.
+ * @pre The owning module is initialized and all documented preconditions hold.
+ * @return Computed count, width, or 1-based position; `0` when no value is available.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
+ * @par Side Effects:
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
+ * @par Threading and Reentrancy:
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline size_t
+default_workers(void)
+{
+	const size_t env = parse_env_workers(getenv("FAR_THREADS"));
+	if (env != 0)
+		return env;
+	long n = sysconf(_SC_NPROCESSORS_ONLN);
+	if (n < 1)
+		n = 1;
+	return (size_t)n;
+}
 
 /**
  * @brief Set the requested B worker count before startup.
@@ -24,41 +153,59 @@
  */
 void pipeline_set_workers(size_t count);
 /**
+ * @anchor spec_pipeline_worker_count
  * @brief Return the active or requested B worker count.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Computed count, width, or 1-based position; `0` when no value is available.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-size_t pipeline_worker_count(void);
+static inline size_t
+pipeline_worker_count(void)
+{
+	if (P.worker_count != 0) {
+		FAR_ASSERT(P.worker_count >= 1);
+		return P.worker_count;
+	}
+	if (P.requested_workers != 0)
+		return P.requested_workers;
+	return default_workers();
+}
 /**
+ * @anchor spec_pipeline_uses_static_workers
  * @brief Report whether the active or last-started pipeline uses static worker storage.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Nonzero when the active or last-started B worker and work-slot arrays are static;
  *         zero when they were heap-allocated. Before any start, the default static
  *         choice is reported.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_uses_static_workers(void);
+static inline int
+pipeline_uses_static_workers(void)
+{
+	return !P.workers_heap_owned;
+}
 /**
  * @brief Publish the current root and increment its epoch.
  *
@@ -111,15 +258,39 @@ root_ctx_ty *pipeline_root_get(void);
  */
 unsigned long pipeline_root_epoch(void);
 /**
+ * @anchor spec_pipeline_worker_eos_mark
  * @brief Claim this worker's EOS slot for one root epoch.
  *
+ * @details Atomically stores EPOCH if it is newer than the worker's last EOS
+ *          epoch. Exactly one caller per worker/root epoch receives success.
  * @param worker Owning B worker index.
  * @param epoch Current root epoch.
  * @return Nonzero when this caller owns the EOS; zero when already claimed.
  * @par Threading and Reentrancy:
- *   Stage B workers; one atomic per worker.
+ *   Called by Stage B workers; one atomic per worker.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_worker_eos_mark(size_t worker, unsigned long epoch);
+static inline int
+pipeline_worker_eos_mark(size_t worker, unsigned long epoch)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return 0;
+	unsigned long last = atomic_load_explicit(&P.workers[worker].eos_epoch, memory_order_relaxed);
+	while (last < epoch) {
+		if (atomic_compare_exchange_weak_explicit(&P.workers[worker].eos_epoch,
+		                                          &last, epoch,
+		                                          memory_order_acq_rel,
+		                                          memory_order_relaxed)) {
+			FAR_ASSERT(last < epoch);
+			return 1;
+		}
+	}
+	return 0;
+}
 /**
  * @brief Report whether worker shutdown was requested.
  *
@@ -190,368 +361,603 @@ void pipeline_shutdown(void);
 int pipeline_run(root_ctx_ty *R root);
 
 /**
+ * @anchor spec_pipeline_cmd_recv
  * @brief Receive the next root command from main.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-root_ctx_ty *pipeline_cmd_recv(void);
+static inline root_ctx_ty *
+pipeline_cmd_recv(void)
+{
+	return (root_ctx_ty *)spsc_chan_recv(&P.cmd);
+}
 /**
+ * @anchor spec_pipeline_work_send
  * @brief Publish one work job into the shared SPMC queue.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @param job owned work item.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_work_send(far_job_ty *job);
+static inline int
+pipeline_work_send(far_job_ty *job)
+{
+	return spmc_chan_send(&P.work, job);
+}
 /**
+ * @anchor spec_pipeline_work_try_recv
  * @brief Attempt to claim one work job.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-far_job_ty *pipeline_work_try_recv(void);
+static inline far_job_ty *
+pipeline_work_try_recv(void)
+{
+	return (far_job_ty *)spmc_chan_try_recv(&P.work);
+}
 /**
+ * @anchor spec_pipeline_done_send
  * @brief Publish one result to the caller’s private C queue.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @param worker zero-based B worker index.
  * @param res result object produced by Stage B.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_done_send(size_t worker, far_result_ty *res);
+static inline int
+pipeline_done_send(size_t worker, far_result_ty *res)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return -1;
+	return spsc_chan_send(&P.workers[worker].done, res);
+}
 /**
+ * @anchor spec_pipeline_done_try_recv
  * @brief Attempt to consume a result from one worker queue.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @param worker zero-based B worker index.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-far_result_ty *pipeline_done_try_recv(size_t worker);
+static inline far_result_ty *
+pipeline_done_try_recv(size_t worker)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return NULL;
+	return (far_result_ty *)spsc_chan_try_recv(&P.workers[worker].done);
+}
 /**
+ * @anchor spec_pipeline_grep_work_send
  * @brief Publish one raw result to the caller’s D queue.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @param worker zero-based B worker index.
  * @param res result object produced by Stage B.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_grep_work_send(size_t worker, far_result_ty *res);
+static inline int
+pipeline_grep_work_send(size_t worker, far_result_ty *res)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return -1;
+	return spsc_chan_send(&P.workers[worker].grep_work, res);
+}
 /**
+ * @anchor spec_pipeline_grep_work_try_recv
  * @brief Attempt to consume a raw result from one D queue.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @param worker zero-based B worker index.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-far_result_ty *pipeline_grep_work_try_recv(size_t worker);
+static inline far_result_ty *
+pipeline_grep_work_try_recv(size_t worker)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return NULL;
+	return (far_result_ty *)spsc_chan_try_recv(&P.workers[worker].grep_work);
+}
 /**
+ * @anchor spec_pipeline_grep_msg_send
  * @brief Publish one D match batch to C.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
  * @param worker Owning Stage D worker index.
  * @param msg owned message object.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called by Stage D; consumed by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_grep_msg_send(size_t worker, far_grep_msg_ty *msg);
+static inline int
+pipeline_grep_msg_send(size_t worker, far_grep_msg_ty *msg)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return -1;
+	return spsc_chan_send(&P.workers[worker].grep_msg, msg);
+}
 /**
- * @brief Block on the next D match message.
+ * @anchor spec_pipeline_grep_msg_recv
+ * @brief Block on the next D match message from one worker.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
+ * @param worker Owning Stage D worker index.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called only by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-far_grep_msg_ty *pipeline_grep_msg_recv(size_t worker);
+static inline far_grep_msg_ty *
+pipeline_grep_msg_recv(size_t worker)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return NULL;
+	return (far_grep_msg_ty *)spsc_chan_recv(&P.workers[worker].grep_msg);
+}
 /**
- * @brief Attempt to consume a D match message.
+ * @anchor spec_pipeline_grep_msg_try_recv
+ * @brief Attempt to consume a D match message from one worker.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
+ * @param worker Owning Stage D worker index.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called only by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-far_grep_msg_ty *pipeline_grep_msg_try_recv(size_t worker);
+static inline far_grep_msg_ty *
+pipeline_grep_msg_try_recv(size_t worker)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return NULL;
+	return (far_grep_msg_ty *)spsc_chan_try_recv(&P.workers[worker].grep_msg);
+}
 /**
- * @brief Publish a grep configuration snapshot to D.
+ * @anchor spec_pipeline_grep_cfg_send
+ * @brief Publish a grep configuration snapshot to one D worker.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
  * @param worker Owning Stage D worker index.
  * @param cfg configuration snapshot.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called by Stage C; consumed by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_grep_cfg_send(size_t worker, grep_cfg_ty *cfg);
+static inline int
+pipeline_grep_cfg_send(size_t worker, grep_cfg_ty *cfg)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return -1;
+	return spsc_chan_send(&P.workers[worker].grep_cfg, cfg);
+}
 /**
- * @brief Block on the next grep configuration snapshot.
+ * @anchor spec_pipeline_grep_cfg_recv
+ * @brief Block on the next grep configuration snapshot for one D worker.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
+ * @param worker Owning Stage D worker index.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-grep_cfg_ty *pipeline_grep_cfg_recv(size_t worker);
+static inline grep_cfg_ty *
+pipeline_grep_cfg_recv(size_t worker)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return NULL;
+	return (grep_cfg_ty *)spsc_chan_recv(&P.workers[worker].grep_cfg);
+}
 /**
- * @brief Attempt to consume a grep configuration snapshot.
+ * @anchor spec_pipeline_grep_cfg_try_recv
+ * @brief Attempt to consume a grep configuration snapshot for one D worker.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
+ * @param worker Owning Stage D worker index.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-grep_cfg_ty *pipeline_grep_cfg_try_recv(size_t worker);
+static inline grep_cfg_ty *
+pipeline_grep_cfg_try_recv(size_t worker)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return NULL;
+	return (grep_cfg_ty *)spsc_chan_try_recv(&P.workers[worker].grep_cfg);
+}
 /**
- * @brief Attempt to hand a retired match list to D.
+ * @anchor spec_pipeline_grep_retire_try_send
+ * @brief Attempt to hand a retired match list to one D worker.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
  * @param worker Owning Stage D worker index.
  * @param lines match list to modify or retire.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called by Stage C; consumed by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_grep_retire_try_send(size_t worker, grep_lines_ty *lines);
+static inline int
+pipeline_grep_retire_try_send(size_t worker, grep_lines_ty *lines)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return -1;
+	return spsc_chan_try_send(&P.workers[worker].grep_retire, lines);
+}
 /**
- * @brief Attempt to consume a retired match list in D.
+ * @anchor spec_pipeline_grep_retire_try_recv
+ * @brief Attempt to consume a retired match list in one D worker.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
- *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
- *          Failures never leave a partially published queue item, file, or result.
- * @pre The owning module is initialized and all documented preconditions hold.
+ * @param worker Owning Stage D worker index.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
- * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @par Side Effects:
+ *   May read/write caller-provided buffers, global module state, or perform I/O as required by implementation.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-grep_lines_ty *pipeline_grep_retire_try_recv(size_t worker);
+static inline grep_lines_ty *
+pipeline_grep_retire_try_recv(size_t worker)
+{
+	if (jstr_unlikely(worker >= P.worker_count))
+		return NULL;
+	return (grep_lines_ty *)spsc_chan_try_recv(&P.workers[worker].grep_retire);
+}
 /**
+ * @anchor spec_pipeline_ui_cmd_recv
  * @brief Block on the next UI command.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-far_ui_cmd_ty *pipeline_ui_cmd_recv(void);
+static inline far_ui_cmd_ty *
+pipeline_ui_cmd_recv(void)
+{
+	return (far_ui_cmd_ty *)spsc_chan_recv(&P.ui_cmd);
+}
 /**
+ * @anchor spec_pipeline_ui_cmd_try_recv
  * @brief Attempt to consume a UI command.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Pointer to the result object, or `NULL` on failure/end-of-stream.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-far_ui_cmd_ty *pipeline_ui_cmd_try_recv(void);
+static inline far_ui_cmd_ty *
+pipeline_ui_cmd_try_recv(void)
+{
+	return (far_ui_cmd_ty *)spsc_chan_try_recv(&P.ui_cmd);
+}
 /**
+ * @anchor spec_pipeline_ui_ack_send
  * @brief Acknowledge a UI root or END command.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @param status acknowledgement status.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_ui_ack_send(int status);
+static inline int
+pipeline_ui_ack_send(int status)
+{
+	return spsc_chan_send(&P.ui_ack, (void *)(uintptr_t)(status + 1));
+}
 /**
+ * @anchor spec_pipeline_ui_ack_recv
  * @brief Wait for a UI acknowledgement.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_ui_ack_recv(void);
+static inline int
+pipeline_ui_ack_recv(void)
+{
+	void *const v = spsc_chan_recv(&P.ui_ack);
+	if (v == NULL)
+		return -1;
+	return (int)(uintptr_t)v - 1;
+}
 /**
+ * @anchor spec_pipeline_ui_finish
  * @brief  Request END and wait for acknowledgement.
  *
- * @details Contract for the public declaration in pipeline.h. It reads only
+ * @details This function is part of the pipeline.c contract. It reads only
  *          the inputs named below and writes only the documented outputs.
- *          Pointer inputs must remain valid for the call duration.
+ *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
  * @return Zero on success; nonzero on failure, except documented predicates.
- * @post On success, documented outputs, ownership transfers, and counters are updated;
- *       on failure, caller-owned inputs remain valid.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
  * @par Side Effects:
- *   Only objects, queues, files, and global state named by the owning contract are modified.
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
  * @par Threading and Reentrancy:
- *   Stage or main as documented in docs/ARCHITECTURE.md.
+ *   Named stage/main as documented in ARCHITECTURE.md.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
  */
-int pipeline_ui_finish(void);
+static inline int
+pipeline_ui_finish(void)
+{
+	static const far_ui_cmd_ty cmd = { .kind = FAR_UI_END, .root = NULL };
+	if (jstr_unlikely(spsc_chan_send(&P.ui_cmd, (void *)&cmd) != 0))
+		return -1;
+	return pipeline_ui_ack_recv();
+}
+/**
+ * @anchor spec_pipeline_result_return_try_send
+ * @brief Return a processed result object to its owning B worker.
+ * @details Non-blocking SPSC handoff. On success ownership transfers to the
+ *          worker; on failure the caller keeps ownership.
+ * @pre WORKER is a valid active worker index and RES is a finished result.
+ * @param worker Owning B worker index.
+ * @param res Result object to recycle.
+ * @return Zero on successful handoff; nonzero when the queue is full/invalid.
+ * @post On success RES must not be accessed by the caller.
+ * @par Side Effects:
+ *   Publishes one pointer into the worker return queue.
+ * @par Threading and Reentrancy:
+ *   Called by Stage C or D; one producer per queue.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline int
+pipeline_result_return_try_send(size_t worker, far_result_ty *res)
+{
+	if (worker >= P.worker_count || res == NULL)
+		return -1;
+	return spsc_chan_try_send(&P.workers[worker].res_return, res);
+}
+/**
+ * @anchor spec_pipeline_result_return_try_recv
+ * @brief Try to reclaim a recycled result object for one B worker.
+ * @details Non-blocking SPSC receive. Caller owns the returned object.
+ * @pre WORKER is a valid active worker index.
+ * @param worker Owning B worker index.
+ * @return Recycled result object, or NULL if none is available.
+ * @post Caller must clear the object before reuse.
+ * @par Side Effects:
+ *   Consumes one pointer from the worker return queue.
+ * @par Threading and Reentrancy:
+ *   Called only by the owning Stage B worker.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline far_result_ty *
+pipeline_result_return_try_recv(size_t worker)
+{
+	if (worker >= P.worker_count)
+		return NULL;
+	return (far_result_ty *)spsc_chan_try_recv(&P.workers[worker].res_return);
+}
 
-/* Result-object recycling between C/D consumers and B workers. */
-int pipeline_result_return_try_send(size_t worker, far_result_ty *res);
-far_result_ty *pipeline_result_return_try_recv(size_t worker);
+/**
+ * @anchor spec_pipeline_grep_msg_return_try_send
+ * @brief Return a consumed grep message to the producer.
+ * @details Non-blocking SPSC handoff. On success ownership transfers to Stage D.
+ * @pre MSG is a fully processed grep message.
+ * @param worker Owning Stage D worker index.
+ * @param msg Message object to recycle.
+ * @return Zero on successful handoff; nonzero if the queue is full/invalid.
+ * @post On success the caller must not access MSG.
+ * @par Side Effects:
+ *   Publishes one pointer into the worker's grep-message return queue.
+ * @par Threading and Reentrancy:
+ *   Called by Stage C; consumed by Stage D.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline int
+pipeline_grep_msg_return_try_send(size_t worker, far_grep_msg_ty *msg)
+{
+	if (worker >= P.worker_count || msg == NULL)
+		return -1;
+	return spsc_chan_try_send(&P.workers[worker].grep_msg_return, msg);
+}
+/**
+ * @anchor spec_pipeline_grep_msg_return_try_recv
+ * @brief Try to reclaim a recycled grep message.
+ * @details Non-blocking SPSC receive. Caller owns the returned object.
+ * @param worker Owning Stage D worker index.
+ * @return Recycled message object, or NULL if none is available.
+ * @post Caller must clear the object before reuse.
+ * @par Side Effects:
+ *   Consumes one pointer from the worker's grep-message return queue.
+ * @par Threading and Reentrancy:
+ *   Called only by Stage D.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline far_grep_msg_ty *
+pipeline_grep_msg_return_try_recv(size_t worker)
+{
+	if (worker >= P.worker_count)
+		return NULL;
+	return (far_grep_msg_ty *)spsc_chan_try_recv(&P.workers[worker].grep_msg_return);
+}
 
-int pipeline_grep_msg_return_try_send(size_t worker, far_grep_msg_ty *msg);
-far_grep_msg_ty *pipeline_grep_msg_return_try_recv(size_t worker);
-
-int pipeline_retire_node_return_try_send(size_t worker, void *node);
-void *pipeline_retire_node_return_try_recv(size_t worker);
+/**
+ * @anchor spec_pipeline_retire_node_return_try_send
+ * @brief Return a retire node to Stage C for reuse.
+ * @param worker Owning Stage D worker index.
+ * @param node Retire node pointer.
+ * @return Zero on successful handoff; nonzero if the queue is full/invalid.
+ * @par Side Effects:
+ *   Publishes one pointer into the worker's retire-node return queue.
+ * @par Threading and Reentrancy:
+ *   Called by Stage D; consumed by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline int
+pipeline_retire_node_return_try_send(size_t worker, void *node)
+{
+	if (worker >= P.worker_count || node == NULL)
+		return -1;
+	return spsc_chan_try_send(&P.workers[worker].retire_node_return, node);
+}
+/**
+ * @anchor spec_pipeline_retire_node_return_try_recv
+ * @brief Try to reclaim a returned retire node.
+ * @param worker Owning Stage D worker index.
+ * @return Retire node pointer, or NULL if none is available.
+ * @par Side Effects:
+ *   Consumes one pointer from the worker's retire-node return queue.
+ * @par Threading and Reentrancy:
+ *   Called only by Stage C.
+ * @pre Caller provides valid pointers, initialized state, and lengths within object bounds.
+ * @post On success updates outputs/state as specified; on failure returns an error/empty result without corrupting unrelated state.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline void *
+pipeline_retire_node_return_try_recv(size_t worker)
+{
+	if (worker >= P.worker_count)
+		return NULL;
+	return spsc_chan_try_recv(&P.workers[worker].retire_node_return);
+}
 
 #endif /* PIPELINE_H */

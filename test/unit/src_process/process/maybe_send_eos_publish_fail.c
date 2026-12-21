@@ -1,9 +1,15 @@
 #include "unit_harness.h"
+#include "../../../../include/pipeline.h"
 
 #define pipeline_worker_count unit_worker_count
 #define pipeline_result_return_try_recv unit_result_return_try_recv
 #define pipeline_worker_eos_mark unit_worker_eos_mark
 #define pipeline_grep_work_send unit_grep_work_send
+
+size_t unit_worker_count(void);
+far_result_ty *unit_result_return_try_recv(size_t worker);
+int unit_worker_eos_mark(size_t worker, unsigned long epoch);
+int unit_grep_work_send(size_t worker, far_result_ty *res);
 
 #include "../../../../src/process.c"
 

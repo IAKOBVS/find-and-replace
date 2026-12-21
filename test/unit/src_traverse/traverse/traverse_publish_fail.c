@@ -1,7 +1,11 @@
 #include "unit_harness.h"
+#include "../../../../include/pipeline.h"
 
 #define pipeline_work_send unit_work_send
 #define pipeline_cmd_recv unit_cmd_recv
+
+int unit_work_send(far_job_ty *job);
+root_ctx_ty *unit_cmd_recv(void);
 
 #include "../../../../src/traverse.c"
 

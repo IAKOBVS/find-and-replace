@@ -1,5 +1,6 @@
 #include "unit_harness.h"
 #include <stdlib.h>
+#include "../../../../include/pipeline.h"
 
 static int unit_fail_malloc_at = -1;
 static int unit_malloc_calls;
@@ -19,6 +20,13 @@ unit_malloc(size_t size)
 #define pipeline_worker_count unit_worker_count
 #define pipeline_work_try_recv unit_work_try_recv
 #define pipeline_done_send unit_done_send
+
+root_ctx_ty *unit_root_get(void);
+unsigned long unit_root_epoch(void);
+int unit_stopping(void);
+size_t unit_worker_count(void);
+far_job_ty *unit_work_try_recv(void);
+int unit_done_send(size_t worker, far_result_ty *res);
 
 #include "../../../../src/process.c"
 

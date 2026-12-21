@@ -1,6 +1,5 @@
 #include "unit_harness.h"
 #include <stdlib.h>
-#include "../../../../include/spsc.h"
 
 static int fail_malloc;
 static int fail_calloc;
@@ -23,7 +22,7 @@ unit_calloc(size_t count, size_t size)
 
 #define malloc unit_malloc
 #define calloc unit_calloc
-#include "../../../../src/spsc.c"
+#include "../../../../include/spsc.h"
 #undef malloc
 #undef calloc
 

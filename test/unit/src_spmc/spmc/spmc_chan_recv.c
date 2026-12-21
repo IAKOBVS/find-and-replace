@@ -1,5 +1,5 @@
 #include "unit_harness.h"
-#include "../../../../src/spmc.c"
+#include "../../../../include/spmc.h"
 
 #include "../../include/io.h"
 #include "../../include/pipeline.h"

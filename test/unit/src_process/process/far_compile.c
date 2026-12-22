@@ -80,6 +80,11 @@ main(void)
 	CHECK(far_compile(&unit_twoway, "a", 1, "\\1", 2, 1, err, sizeof err) == JSTR_RET_ERR);
 	CHECK(strstr(err, "backreference") != NULL);
 	CHECK(far_compile(&unit_twoway, "a", 1, "\\1", 2, 1, NULL, 0) == JSTR_RET_ERR);
+	/* An escaped backslash is a literal pair, not a backreference. */
+	CHECK(far_compile(&unit_twoway, "a", 1, "\\\\1", 3, 1, err, sizeof err) == JSTR_RET_SUCC);
+	CHECK(far_compile(&unit_twoway, "(a)", 3, "\\\\2", 3, 1, err, sizeof err) == JSTR_RET_SUCC);
+	/* Three backslashes: a literal backslash followed by a real backreference. */
+	CHECK(far_compile(&unit_twoway, "\\(a\\)", 5, "\\\\\\1", 4, 1, err, sizeof err) == JSTR_RET_SUCC);
 	jstr_re_free(&G.regex);
 	G.mode = 0;
 	SPEC_SYMBOL(far_compile);

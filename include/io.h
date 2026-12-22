@@ -57,19 +57,21 @@ jstr_ret_ty io_write_inplace_backup(const jstr_ty *R buf, const char *R fname,
 
 /**
  * @brief Replace a file in place through a temporary file.
- * @details Writes BUF to a uniquely named temporary file in the same directory
- *          and renames it over FNAME. Fatal failures terminate the process.
+ * @details Writes BUF to a uniquely named temporary file in the same directory,
+ *          restores the original mode (and ownership where permitted), syncs
+ *          it, and renames it over FNAME. Fatal failures terminate the process.
  * @pre FNAME is a valid path; BUF contains the full replacement content.
  * @param buf Complete replacement content.
  * @param fname Destination path.
  * @param fname_len Byte length of FNAME.
+ * @param st Original file status used to restore mode and ownership.
  * @post On success FNAME contains BUF and the temp file no longer exists.
  * @par Side Effects:
- *   Creates, writes, and renames a temporary file; may exit on failure.
+ *   Creates, writes, syncs, and renames a temporary file; may exit on failure.
  * @par Threading and Reentrancy:
  *   Stage B worker.
  */
 void io_write_inplace_temp(const jstr_ty *R buf, const char *R fname,
-                           size_t fname_len);
+                           size_t fname_len, const struct stat *st);
 
 #endif /* IO_H */

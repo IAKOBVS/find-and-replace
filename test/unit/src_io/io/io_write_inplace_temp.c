@@ -66,9 +66,11 @@ main(void)
 	char path[PATH_MAX], buf[64];
 	UNIT_TMP(path, "temp");
 	unit_write_file(path, "OLD\n", 4);
+	struct stat st;
+	CHECK(xstat(path, &st) == JSTR_RET_SUCC);
 	jstr_ty jbuf = JSTR_INIT;
 	unit_jset(&jbuf, "NEW\n");
-	io_write_inplace_temp(&jbuf, path, strlen(path));
+	io_write_inplace_temp(&jbuf, path, strlen(path), &st);
 	CHECK(unit_read_file(path, buf, sizeof buf) == 4 && memcmp(buf, "NEW\n", 4) == 0);
 	unlink(path);
 	unit_jfree(&jbuf);

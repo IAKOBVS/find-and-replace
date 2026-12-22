@@ -22,16 +22,18 @@ main(void)
 {
 	char dir[] = "/tmp/far-unit-io-XXXXXX";
 	char path[PATH_MAX];
+	struct stat st;
 	jstr_ty buf = JSTR_INIT;
 
 	CHECK(mkdtemp(dir) != NULL);
 	snprintf(path, sizeof path, "%s/f", dir);
 	unit_write_file(path, "OLD\n", 4);
+	CHECK(xstat(path, &st) == JSTR_RET_SUCC);
 	CHECK(jstr_append_len_j(&buf, "NEW\n", 4) == JSTR_RET_SUCC);
 
 	/* close(2) on the temp file fails: line 139. */
 	unit_close_fail = 1;
-	UNIT_EXPECT_EXIT(EXIT_FAILURE, { io_write_inplace_temp(&buf, path, strlen(path)); });
+	UNIT_EXPECT_EXIT(EXIT_FAILURE, { io_write_inplace_temp(&buf, path, strlen(path), &st); });
 
 	char command[PATH_MAX + 16];
 	snprintf(command, sizeof command, "rm -rf '%s'", dir);

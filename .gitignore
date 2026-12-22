@@ -2,6 +2,9 @@ find-and-replace
 tests/pipeline/spsc_unit
 tests/pipeline/spmc_unit
 tests/pipeline/pipeline_unit
+tests/pipeline/tsan_stress
+tests/pty_drive
+tests/test_pty_drive
 compile_commands.json
 *.gcov
 *.gc*

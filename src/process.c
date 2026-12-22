@@ -245,10 +245,12 @@ process_buffer_compute(const jstr_twoway_ty *R t, jstr_ty *R buf,
 		size_t zu;
 		jstr_re_off_ty d;
 	} changed;
+	int had_nl = 0;
 	if (G.mode & MODE_USE_REGEX) {
 		if (buf->size && buf->data[buf->size - 1] == '\n') {
 			buf->data[buf->size - 1] = '\0';
 			--buf->size;
+			had_nl = 1;
 		}
 		changed.d = jstr_re_rplcn_backref_len_exec_j(&G.regex, buf, rplc, rplc_len, G.eflags, JSTR_NMATCH_MAX, G.n);
 		if (jstr_re_chk(changed.d))
@@ -259,7 +261,7 @@ process_buffer_compute(const jstr_twoway_ty *R t, jstr_ty *R buf,
 		if (jstr_unlikely(changed.zu == (size_t)-1))
 			JSTR_RETURN_ERR(JSTR_RET_ERR);
 	}
-	if (buf->size && buf->data[buf->size - 1] != '\n')
+	if (buf->size ? buf->data[buf->size - 1] != '\n' : had_nl)
 		DIE_IF(jstr_chk(jstr_pushback_j(buf, '\n')), "%s", "Out of memory.\n");
 	*out_changed = changed.zu;
 	FAR_ASSERT(buf->size <= buf->capacity);
@@ -368,7 +370,7 @@ process_job(const jstr_twoway_ty *R t, jstr_ty **R buf,
 		if (jstr_chk(io_write_inplace_backup(b, fname, fname_len, st)))
 			goto err;
 	} else {
-		io_write_inplace_temp(b, fname, fname_len);
+		io_write_inplace_temp(b, fname, fname_len, st);
 	}
 	res->report = 1;
 	jstr_empty_j(b);
@@ -527,7 +529,7 @@ process_mem_job(const jstr_twoway_ty *R t, jstr_ty **R bufp,
 		if (jstr_chk(io_write_inplace_backup(b, file->fname, file->fname_len, &res->st)))
 			goto err;
 	} else {
-		io_write_inplace_temp(b, file->fname, file->fname_len);
+		io_write_inplace_temp(b, file->fname, file->fname_len, &res->st);
 	}
 	res->report = 1;
 	if (!borrowed)
@@ -828,13 +830,17 @@ far_compile(jstr_twoway_ty *R t, const char *R find, size_t find_len, const char
 			}
 			/* Validate backreferences */
 			size_t max_backref = 0;
-			for (size_t idx = 0; idx + 1 < rplc_len; ++idx) {
-				if (rplc[idx] == '\\' && rplc[idx+1] >= '1' && rplc[idx+1] <= '9') {
+			for (size_t idx = 0; idx < rplc_len; ++idx) {
+				if (rplc[idx] != '\\')
+					continue;
+				if (idx + 1 >= rplc_len)
+					break;
+				if (rplc[idx+1] >= '1' && rplc[idx+1] <= '9') {
 					size_t num = rplc[idx+1] - '0';
 					if (num > max_backref)
 						max_backref = num;
-					++idx;
 				}
+				++idx;
 			}
 			if (jstr_unlikely(max_backref > G.regex.reg.re_nsub)) {
 				if (err_buf && err_size > 0)

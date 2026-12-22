@@ -373,6 +373,7 @@ vim_handle_key(char c, jstr_ty *active_buf, size_t *cursors, size_t *active_fiel
 				return 1;
 			}
 		}
+		return 1;
 	}
 
 	switch (c) {

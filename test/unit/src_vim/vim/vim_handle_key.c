@@ -78,6 +78,17 @@ main(void)
 	vim_handle_key('d', &buf, &cursor, &active, &redraw, &recompile, 1);
 	CHECK(buf.size == 0);
 	CHECK(cursor <= buf.size);
+	unit_jset(&buf, "abc");
+	cursor = 1;
+	vim_set_insert_mode(0);
+	vim_handle_key('d', &buf, &cursor, &active, &redraw, &recompile, 1);
+	vim_handle_key('x', &buf, &cursor, &active, &redraw, &recompile, 1);
+	CHECK(buf.size == 3);
+	CHECK(vim_state() == VIM_NORMAL);
+	vim_handle_key('d', &buf, &cursor, &active, &redraw, &recompile, 1);
+	vim_handle_key('i', &buf, &cursor, &active, &redraw, &recompile, 1);
+	CHECK(vim_is_insert_mode() == 0);
+	CHECK(buf.size == 3);
 	jstr_ty empty = JSTR_INIT;
 	cursor = 0;
 	active = 0;

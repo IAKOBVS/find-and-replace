@@ -1593,6 +1593,23 @@ grep_send_cfg(grep_cfg_kind_ty kind, unsigned long gen, size_t limit,
 	}
 }
 
+static int
+grep_check_filter(const jstr_ty *R buf, const char *R name, char *R err_buf, size_t err_size)
+{
+	jstr_re_ty re;
+	if (buf->size == 0 || buf->data == NULL)
+		return 1;
+	const int ret = jstr_re_comp(&re, buf->data, G.cflags);
+	if (ret == JSTR_RE_RET_NOERROR) {
+		jstr_re_free(&re);
+		return 1;
+	}
+	char tmp[128];
+	regerror(ret, &re.reg, tmp, sizeof(tmp));
+	snprintf(err_buf, err_size, "Invalid %s regex: %s", name, tmp);
+	return 0;
+}
+
 /**
  * @anchor spec_grep_interactive_loop
  * @brief Run the live grep TUI until quit or completion.
@@ -1642,6 +1659,7 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 	int quit = 0;
 	unsigned long grep_gen = 0;
 	unsigned long full_rescan_gen = 0;
+	char filter_err[160] = "";
 	const size_t grep_workers = pipeline_worker_count();
 	size_t grep_eos_seen = 0;
 	size_t grep_done_seen = 0;
@@ -1785,21 +1803,25 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 			}
 
 			if (needs_rescan && (rescan_due == 0 || grep_now_ms() >= rescan_due)) {
-				++grep_gen;
-				if (phase == GREP_UI_FINAL)
-					full_rescan_gen = grep_gen;
-				grep_done_seen = 0;
-				grep_lines_discard(0, &G.grep_lines);
-				files_matched = 0;
-				G.total_lines = 0;
-				G.selected_line = 0;
-				G.scroll_offset = 0;
-				rescan_due = 0;
-				grep_send_cfg(phase == GREP_UI_FINAL ? GREP_CFG_FULL : GREP_CFG_UPDATE,
-				              grep_gen,
-				              phase == GREP_UI_FINAL ? (size_t)-1 : grep_match_cap(),
-				              find_buf, files_buf, include_buf, exclude_buf);
+				filter_err[0] = '\0';
+				if (grep_check_filter(include_buf, "Include", filter_err, sizeof(filter_err)) &&
+				    grep_check_filter(exclude_buf, "Exclude", filter_err, sizeof(filter_err))) {
+					++grep_gen;
+					if (phase == GREP_UI_FINAL)
+						full_rescan_gen = grep_gen;
+					grep_done_seen = 0;
+					grep_lines_discard(0, &G.grep_lines);
+					files_matched = 0;
+					G.total_lines = 0;
+					G.selected_line = 0;
+					G.scroll_offset = 0;
+					grep_send_cfg(phase == GREP_UI_FINAL ? GREP_CFG_FULL : GREP_CFG_UPDATE,
+					              grep_gen,
+					              phase == GREP_UI_FINAL ? (size_t)-1 : grep_match_cap(),
+					              find_buf, files_buf, include_buf, exclude_buf);
+				}
 				needs_rescan = 0;
+				rescan_due = 0;
 			}
 
 			const unsigned short rows = terminal_rows();
@@ -1820,6 +1842,14 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 				grep_print_line(&G.grep_lines.data[k], k == G.selected_line, cols);
 			if (G.grep_lines.size > vis_end) {
 				(void)jstr_io_fwrite(". (more matches below)", 1, S_LEN(". (more matches below)"), stdout);
+				term_clear_line_end();
+				(void)jstr_io_putchar('\n');
+			}
+
+			if (filter_err[0] != '\0') {
+				(void)jstr_io_fwrite(COLOR_RED, 1, S_LEN(COLOR_RED), stdout);
+				(void)jstr_io_fwrite(filter_err, 1, strlen(filter_err), stdout);
+				(void)jstr_io_fwrite(COLOR_RESET, 1, S_LEN(COLOR_RESET), stdout);
 				term_clear_line_end();
 				(void)jstr_io_putchar('\n');
 			}

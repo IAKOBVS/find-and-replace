@@ -30,7 +30,7 @@ static const char case_script[] =
     "\n"
     "t_confirm_interactive_backref_mismatch() {\n"
     "\ttd=$1; printf 'hello world\\n' > \"$td/f\"\n"
-    "\tpdrive --tail '\\t\\t\\x15gR' --tail '\\x03' -- hello '\\\\\\\\1\\\\\\\\2' -c -i \"$td/f\"\n"
+    "\tpdrive --tail '\\t\\t\\x15gR' --tail '\\x03' -- hello '\\\\1\\\\2' -c -i \"$td/f\"\n"
     "\tif grep -q 'Replace backreference \\\\2 exceeds find capture groups (0)' \"$td/out\"; then\n"
     "\t\techo PASS > \"$td/result\"\n"
     "\telse\n"

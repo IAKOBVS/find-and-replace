@@ -775,8 +775,8 @@ process_target_arg(const char *arg, args_ty *a, jstr_twoway_ty *t, file_batch_ty
  * @pre The owning module is initialized and all documented preconditions hold.
  * @param a parsed CLI arguments.
  * @param t compiled fixed-string matcher.
- * @param raw_find unescaped FIND before interactive editing.
- * @param raw_rplc unescaped REPLACE before interactive editing.
+ * @param raw_find raw (still escaped) FIND before interactive editing.
+ * @param raw_rplc raw (still escaped) REPLACE before interactive editing.
  * @param argv argument vector.
  * @post On success, all documented outputs, ownership transfers, and counters are updated;
  *       on failure, the caller retains ownership of caller-owned inputs.
@@ -1017,20 +1017,22 @@ main(int argc, char **argv)
 	jstr_twoway_ty t;
 	a.t = &t;
 	a.find = (const char *)FIND;
-	const char *raw_find = (const char *)FIND;
+	char *raw_find = strdup(FIND);
+	DIE_IF(raw_find == NULL, "%s", "Out of memory.\n");
 	a.find_len = JSTR_DIFF(jstr_unescape_p(FIND), FIND);
-	const char *raw_rplc;
+	char *raw_rplc;
 	/* If argv[2] starts with '-', it's a flag, not REPLACE.  Allow grep/confirm
 	 * modes to omit the REPLACE argument. */
 	unsigned int i = 3;
 	if (RPLC[0] == '-' && RPLC[1] != '\0') {
 		a.rplc = "";
-		raw_rplc = "";
+		raw_rplc = NULL;
 		a.rplc_len = 0;
 		i = 2;
 	} else {
 		a.rplc = (const char *)RPLC;
-		raw_rplc = (const char *)RPLC;
+		raw_rplc = strdup(RPLC);
+		DIE_IF(raw_rplc == NULL, "%s", "Out of memory.\n");
 		a.rplc_len = JSTR_DIFF(jstr_unescape_p(RPLC), RPLC);
 	}
 	init_defaults();
@@ -1087,7 +1089,7 @@ main(int argc, char **argv)
 		exit(err_exit_code());
 	}
 	if (G.confirm_pass && (G.mode & MODE_CONFIRM)) {
-		run_confirm_mode(&a, &t, raw_find, raw_rplc, argv);
+		run_confirm_mode(&a, &t, raw_find, raw_rplc ? raw_rplc : "", argv);
 	} else {
 		if (!(G.mode & MODE_HAVE_FILES)) {
 			if (jstr_chk(process_no_files_stdin(&a, &t, argv))) {
@@ -1096,6 +1098,8 @@ main(int argc, char **argv)
 			}
 		}
 	}
+	free(raw_find);
+	free(raw_rplc);
 	if (jstr_unlikely(a.err_count > 0)) {
 		fprintf(stderr, "find-and-replace: %zu file(s) failed during processing.\n", a.err_count);
 		cleanup();

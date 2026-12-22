@@ -1,6 +1,17 @@
 #!/bin/sh
 # Fuzz test: runs find-and-replace with deterministic seeded inputs, checks for crashes.
 # Iterations run in parallel (capped at FUZZ_MAX_JOBS).
+#
+# --process [RUNS] [--coverage] runs the opt-in libFuzzer harness for the
+# process.c core instead (see test/fuzz/README.md); it is not part of the
+# default loop.
+
+case "${1:-}" in
+--process)
+	shift
+	exec "$(dirname "$0")/fuzz/run_process.sh" "$@"
+	;;
+esac
 
 PROG_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PROG="$PROG_DIR/find-and-replace"

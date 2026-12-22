@@ -358,7 +358,9 @@ preview_cache_push_line(void)
 		return;
 	}
 	if (preview_cache.size == preview_cache.cap) {
-		const size_t cap = (preview_cache.cap > 0) ? preview_cache.cap * 2 : 8;
+		size_t cap = preview_cache.cap;
+		if (jstr_unlikely(far_cap_grow(&cap, 8, sizeof(preview_cache_line_ty), preview_cache.size + 1) != 0))
+			jstr_errdie("%s", "Out of memory.\n");
 		const size_t new_cap = (cap < PREVIEW_CACHE_LINE_MAX) ? cap : PREVIEW_CACHE_LINE_MAX;
 		preview_cache_line_ty *lines = realloc(preview_cache.lines, new_cap * sizeof *lines);
 		DIE_IF(jstr_unlikely(lines == NULL), "%s", "Out of memory.\n");
@@ -809,9 +811,9 @@ matches_reserve(matches_ty *R matches, size_t required_cap)
 {
 	if (matches->cap >= required_cap)
 		return JSTR_RET_SUCC;
-	size_t cap = matches->cap == 0 ? MATCHES_CAP_MIN : matches->cap;
-	while (cap < required_cap)
-		cap *= 2;
+	size_t cap = matches->cap;
+	if (jstr_unlikely(far_cap_grow(&cap, MATCHES_CAP_MIN, sizeof(match_ty), required_cap) != 0))
+		return JSTR_RET_ERR;
 	match_ty *const new_matches = (match_ty *)realloc(matches->data, cap * sizeof(match_ty));
 	if (jstr_unlikely(new_matches == NULL))
 		return JSTR_RET_ERR;
@@ -979,10 +981,13 @@ ui_file_pushback(files_ty *files,
                  jstr_ty *R buf)
 {
 	if (files->size >= files->cap) {
-		files->cap = (files->cap == 0 ? FILES_CAP_MIN : files->cap * 2);
-		file_ty *const tmp = (file_ty *)realloc(files->data, files->cap * sizeof(file_ty));
+		size_t cap = files->cap;
+		if (jstr_unlikely(far_cap_grow(&cap, FILES_CAP_MIN, sizeof(file_ty), files->size + 1) != 0))
+			jstr_errdie("%s", "Out of memory allocating cached files.\n");
+		file_ty *const tmp = (file_ty *)realloc(files->data, cap * sizeof(file_ty));
 		DIE_IF(!tmp, "%s", "Out of memory allocating cached files.\n");
 		files->data = tmp;
+		files->cap = cap;
 	}
 	file_ty *file = &files->data[files->size];
 	file->fname = (char *)malloc(fname_len + 1);
@@ -1767,14 +1772,14 @@ static jstr_ret_ty
 ranges_reserve(ranges_ty *ranges, size_t required_size)
 {
 	if (ranges->cap < required_size) {
-		if (ranges->cap == 0)
-			ranges->cap = RANGES_CAP_MIN;
-		while (ranges->cap < required_size)
-			ranges->cap *= 2;
-		range_ty *const new_data = (range_ty *)realloc(ranges->data, ranges->cap * sizeof(range_ty));
+		size_t cap = ranges->cap;
+		if (jstr_unlikely(far_cap_grow(&cap, RANGES_CAP_MIN, sizeof(range_ty), required_size) != 0))
+			return JSTR_RET_ERR;
+		range_ty *const new_data = (range_ty *)realloc(ranges->data, cap * sizeof(range_ty));
 		if (jstr_unlikely(new_data == NULL))
 			return JSTR_RET_ERR;
 		ranges->data = new_data;
+		ranges->cap = cap;
 	}
 	ranges->size = required_size;
 	return JSTR_RET_SUCC;
@@ -1866,8 +1871,10 @@ ui_scan_file(const jstr_twoway_ty *R t,
 			size_t num_block_matches = j - i + 1;
 			G.old_ranges.size = 0;
 			G.new_ranges.size = 0;
-			ranges_reserve(&G.old_ranges, num_block_matches);
-			ranges_reserve(&G.new_ranges, num_block_matches);
+			const jstr_ret_ty old_ret = ranges_reserve(&G.old_ranges, num_block_matches);
+			const jstr_ret_ty new_ret = ranges_reserve(&G.new_ranges, num_block_matches);
+			if (jstr_unlikely(old_ret != JSTR_RET_SUCC || new_ret != JSTR_RET_SUCC))
+				return JSTR_RET_ERR;
 			FAR_ASSERT(G.old_ranges.size == num_block_matches);
 			FAR_ASSERT(G.new_ranges.size == num_block_matches);
 			size_t p = block_start;

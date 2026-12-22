@@ -77,8 +77,10 @@ run_mem_root(size_t workers)
 	unlink(second_name);
 	first.fname = first_name;
 	first.fname_len = strlen(first_name);
+	first.st_mode = 0644;
 	second.fname = second_name;
 	second.fname_len = strlen(second_name);
+	second.st_mode = 0644;
 	if (!set_content(&first.content, "ab\nca\n"))
 		return 1;
 	if (!set_content(&second.content, "aa\n"))
@@ -163,6 +165,7 @@ run_round(size_t round, size_t workers, jstr_twoway_ty *twoway)
 		unlink(names[i]);
 		files[i].fname = names[i];
 		files[i].fname_len = strlen(names[i]);
+		files[i].st_mode = 0644;
 		if (!set_content(&files[i].content, "aa\n"))
 			goto cleanup;
 		files[i].content_size = files[i].content.size;

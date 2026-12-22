@@ -1,13 +1,6 @@
 #include "unit_harness.h"
 #include "../../../../src/pipeline.c"
 
-static void *
-unit_noop_thread(void *arg)
-{
-	(void)arg;
-	return NULL;
-}
-
 static void
 unit_pipe_worker_init(size_t worker)
 {
@@ -31,56 +24,37 @@ unit_pipe_worker_init(size_t worker)
 #include "../../include/ui.h"
 #include "../../include/vim.h"
 
-static void
-unit_jset(jstr_ty *j, const char *s)
+static far_grep_msg_ty unit_blocked_msg;
+static atomic_int unit_sender_done;
+static atomic_int unit_stop_done;
+
+static void *
+unit_blocking_sender(void *arg)
 {
-	jstr_empty_j(j);
-	(void)jstr_append_len_j(j, s, strlen(s));
+	(void)arg;
+	(void)pipeline_grep_msg_send(0, &unit_blocked_msg);
+	atomic_store(&unit_sender_done, 1);
+	return NULL;
+}
+
+static void *
+unit_stop_caller(void *arg)
+{
+	(void)arg;
+	stop_grep(1);
+	atomic_store(&unit_stop_done, 1);
+	return NULL;
 }
 
 static void
-unit_jfree(jstr_ty *j)
+unit_drain_grep_msg(void)
 {
-	jstr_free_j(j);
+	far_grep_msg_ty *msg;
+	while ((msg = pipeline_grep_msg_try_recv(0)) != NULL) {
+		if (msg != &unit_blocked_msg)
+			free(msg);
+	}
 }
-
-static root_ctx_ty unit_root;
-static args_ty unit_args;
-static jstr_twoway_ty unit_twoway;
-
-static void
-unit_root_init(void)
-{
-	memset(&unit_root, 0, sizeof unit_root);
-	memset(&unit_args, 0, sizeof unit_args);
-	unit_root.a = &unit_args;
-	unit_root.t = &unit_twoway;
-	atomic_init(&unit_root.cancel, false);
-	atomic_init(&unit_root.total, 0);
-	atomic_init(&unit_root.jobs_done, 0);
-	atomic_init(&unit_root.workers_done, 0);
-	atomic_init(&unit_root.eos_taken, false);
-	atomic_init(&unit_root.eos_sent, false);
-	atomic_init(&unit_root.phase, ROOT_STARTING);
-	atomic_init(&unit_root.ftw_ret, 0);
-	atomic_init(&unit_root.prod_errs, 0);
-}
-
-static void
-unit_twoway_init(const char *find)
-{
-	memset(&unit_twoway, 0, sizeof unit_twoway);
-	(void)jstr_memmem_comp(&unit_twoway, find, strlen(find));
-}
-
-static void
-unit_pipeline_reset(void)
-{
-	pipeline_set_workers(1);
-	pipeline_start();
-	pipeline_shutdown();
-}
-
 
 int
 main(void)
@@ -90,12 +64,34 @@ main(void)
 	P.worker_count = 1;
 	P.grep_threads = static_grep_threads;
 	unit_pipe_worker_init(0);
-	pthread_t thread;
-	CHECK(pthread_create(&thread, NULL, unit_noop_thread, NULL) == 0);
-	P.grep_threads[0] = thread;
-	stop_grep(1);
+
+	/* Regression: after C exits, D can be blocked publishing to a full
+	 * grep_msg queue; stop_grep must not join it forever. */
+	for (size_t i = 0; i < PIPELINE_GREP_MSG_DEPTH; ++i)
+		CHECK(pipeline_grep_msg_send(0, calloc(1, sizeof(far_grep_msg_ty))) == 0);
+	atomic_init(&unit_sender_done, 0);
+	atomic_init(&unit_stop_done, 0);
+	pthread_t sender;
+	pthread_t stopper;
+	CHECK(pthread_create(&sender, NULL, unit_blocking_sender, NULL) == 0);
+	P.grep_threads[0] = sender;
+	CHECK(pthread_create(&stopper, NULL, unit_stop_caller, NULL) == 0);
+	for (int i = 0; i < 300 && !atomic_load(&unit_stop_done); ++i) {
+		struct timespec ts = { 0, 10000000 };
+		nanosleep(&ts, NULL);
+	}
+	const int stop_hung = !atomic_load(&unit_stop_done);
+	CHECK(!stop_hung);
+	if (stop_hung)
+		unit_drain_grep_msg();
+	pthread_join(stopper, NULL);
+	/* stop_grep already joined sender (the D thread), so joining it again
+	 * here would be a double pthread_join. */
+	unit_drain_grep_msg();
+	CHECK(atomic_load(&unit_sender_done) != 0);
 	grep_cfg_ty *cfg = pipeline_grep_cfg_try_recv(0);
 	CHECK(cfg != NULL);
+	free(cfg);
 	SPEC_SYMBOL(stop_grep);
 	UNIT_DONE();
 }

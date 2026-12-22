@@ -136,6 +136,18 @@ unit_heap_alloc_failure(void)
 }
 
 static void
+unit_worker_count_overflow(void)
+{
+	unit_pipeline_reset();
+	pipeline_set_workers((size_t)-1);
+	CHECK(pipeline_start() == -1);
+	CHECK(pipe_life == PIPE_STOPPED);
+	pipeline_set_workers(1);
+	CHECK(pipeline_start() == 0);
+	pipeline_shutdown();
+}
+
+static void
 unit_thread_failure(size_t fail_at)
 {
 	unit_clear_faults();
@@ -162,6 +174,7 @@ main(void)
 	CHECK(pipeline_start() == 0);
 	CHECK(pipeline_start() == 0);
 	pipeline_shutdown();
+	unit_worker_count_overflow();
 	SPEC_SYMBOL(pipeline_start);
 	UNIT_DONE();
 }

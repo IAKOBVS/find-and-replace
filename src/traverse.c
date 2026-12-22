@@ -66,6 +66,7 @@ traverse_emit(root_ctx_ty *R root, const char *R path, size_t path_len,
 	job->root = root;
 	job->mem_file = mem_file;
 	job->seq = root->seq;
+	atomic_store_explicit(&root->total, root->seq + 1, memory_order_release);
 	if (jstr_unlikely(pipeline_work_send(job) != 0))
 		goto out;
 	++root->seq;
@@ -184,6 +185,7 @@ traverse_thread(void *arg)
 			}
 			break;
 		}
+		FAR_ASSERT(atomic_load_explicit(&root->phase, memory_order_relaxed) == ROOT_STARTING);
 		atomic_store_explicit(&root->total, root->seq, memory_order_release);
 		atomic_store_explicit(&root->phase, ROOT_ENUMERATED, memory_order_release);
 		atomic_store_explicit(&root->ftw_ret, ret, memory_order_release);

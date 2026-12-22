@@ -193,6 +193,14 @@ free_state(void)
 				free(node);
 			while ((res = pipeline_result_return_try_recv(i)) != NULL)
 				free(res);
+			grep_cfg_ty *cfg;
+			while ((cfg = pipeline_grep_cfg_try_recv(i)) != NULL) {
+				free(cfg->find);
+				free(cfg->files);
+				free(cfg->include);
+				free(cfg->exclude);
+				free(cfg);
+			}
 		}
 	}
 	if (P.workers_heap_owned) {
@@ -226,11 +234,23 @@ free_state(void)
 static void
 stop_grep(size_t count)
 {
-	grep_cfg_ty stop;
-	stop.kind = GREP_CFG_STOP;
+	FAR_ASSERT(count <= P.worker_count);
+	FAR_ASSERT(count == 0 || (P.workers != NULL && P.grep_threads != NULL));
 	for (size_t i = 0; i < count; ++i) {
-		(void)pipeline_grep_cfg_send(i, &stop);
+		(void)spsc_chan_close(&P.workers[i].grep_msg);
+		grep_cfg_ty *const stop_msg = (grep_cfg_ty *)calloc(1, sizeof *stop_msg);
+		if (jstr_unlikely(stop_msg == NULL))
+			jstr_errdie("%s", "Out of memory.\n");
+		stop_msg->kind = GREP_CFG_STOP;
+		if (pipeline_grep_cfg_send(i, stop_msg) != 0)
+			free(stop_msg);
 		FAR_THREAD_JOIN(P.grep_threads[i]);
+		far_grep_msg_ty *msg;
+		while ((msg = pipeline_grep_msg_try_recv(i)) != NULL) {
+			for (size_t k = 0; k < msg->count; ++k)
+				free(msg->lines[k].owner);
+			free(msg);
+		}
 	}
 }
 
@@ -254,6 +274,8 @@ stop_grep(size_t count)
 static void
 stop_ui_and_grep(void)
 {
+	FAR_ASSERT(P.workers != NULL);
+	FAR_ASSERT(P.grep_count <= P.worker_count);
 	far_ui_cmd_ty stop;
 	stop.kind = FAR_UI_STOP;
 	stop.root = NULL;
@@ -285,13 +307,16 @@ pipeline_start(void)
 {
 	if (atomic_load_explicit(&pipe_life, memory_order_acquire) != PIPE_STOPPED)
 		return 0;
+	FAR_ASSERT(atomic_load_explicit(&pipe_life, memory_order_relaxed) == PIPE_STOPPED);
 	atomic_store_explicit(&pipe_life, PIPE_STARTING, memory_order_release);
 	if (P.requested_workers == 0)
 		P.requested_workers = default_workers();
 	if (P.requested_workers == 0)
 		P.requested_workers = 1;
-	if (P.requested_workers > (size_t)-1 / sizeof(b_worker_ty))
+	if (P.requested_workers > (size_t)-1 / sizeof(b_worker_ty)) {
+		atomic_store_explicit(&pipe_life, PIPE_STOPPED, memory_order_release);
 		return -1;
+	}
 	P.worker_count = P.requested_workers;
 	atomic_init(&current_root, NULL);
 	atomic_init(&root_epoch, 0);
@@ -381,8 +406,11 @@ pipeline_start(void)
 		atomic_store_explicit(&pipe_life, PIPE_STOPPED, memory_order_release);
 		return -1;
 	}
+	FAR_ASSERT(atomic_load_explicit(&pipe_life, memory_order_relaxed) == PIPE_STARTING);
 	atomic_store_explicit(&pipe_life, PIPE_RUNNING, memory_order_release);
 	FAR_ASSERT(P.grep_count == P.worker_count);
+	FAR_ASSERT(P.workers != NULL && P.process_threads != NULL);
+	FAR_ASSERT(P.grep_threads != NULL && P.work_slots != NULL);
 	FAR_ASSERT(atomic_load_explicit(&pipe_life, memory_order_acquire) == PIPE_RUNNING);
 	return 0;
 }
@@ -409,6 +437,9 @@ pipeline_shutdown(void)
 {
 	if (atomic_load_explicit(&pipe_life, memory_order_acquire) != PIPE_RUNNING)
 		return;
+	FAR_ASSERT(P.workers != NULL && P.process_threads != NULL);
+	FAR_ASSERT(P.grep_threads != NULL);
+	FAR_ASSERT(P.grep_count == P.worker_count);
 	atomic_store_explicit(&pipe_life, PIPE_STOPPING, memory_order_release);
 	(void)spsc_chan_send(&P.cmd, NULL);
 	FAR_THREAD_JOIN(P.traversal_thread);
@@ -495,6 +526,7 @@ pipeline_run(root_ctx_ty *R root)
 	FAR_ASSERT(root != NULL);
 	if (jstr_unlikely(atomic_load_explicit(&pipe_life, memory_order_acquire) != PIPE_RUNNING) && pipeline_start() != 0)
 		return JSTR_RET_ERR;
+	FAR_ASSERT(atomic_load_explicit(&pipe_life, memory_order_acquire) == PIPE_RUNNING);
 	atomic_init(&root->cancel, false);
 	atomic_init(&root->total, 0);
 	atomic_init(&root->jobs_done, 0);
@@ -552,6 +584,13 @@ pipeline_run(root_ctx_ty *R root)
 	}
 	FAR_ASSERT(eos >= 1);
 	FAR_ASSERT(data_results == atomic_load_explicit(&root->total, memory_order_acquire));
+	FAR_ASSERT(atomic_load_explicit(&root->workers_done, memory_order_acquire) >= P.worker_count);
+	FAR_ASSERT(atomic_load_explicit(&root->eos_sent, memory_order_acquire));
+	/* maybe_send_eos re-stores ROOT_DRAINING from every worker that observes
+	 * eos_taken, so a losing worker can downgrade ROOT_EOS after the winner
+	 * published it (src/process.c:618 vs :641). Both are valid here. */
+	const root_phase_ty phase = atomic_load_explicit(&root->phase, memory_order_acquire);
+	FAR_ASSERT(phase == ROOT_EOS || phase == ROOT_DRAINING);
 	atomic_store_explicit(&root->phase, ROOT_DONE, memory_order_release);
 	root->a->err_count += atomic_load_explicit(&root->prod_errs, memory_order_acquire);
 	ret = atomic_load_explicit(&root->ftw_ret, memory_order_acquire);

@@ -1022,10 +1022,17 @@ main(int argc, char **argv)
 	const char *raw_rplc;
 	/* If argv[2] starts with '-', it's a flag, not REPLACE.  Allow grep/confirm
 	 * modes to omit the REPLACE argument. */
-	unsigned int i;
-	a.rplc = (const char *)RPLC;
-	raw_rplc = (const char *)RPLC;
-	a.rplc_len = JSTR_DIFF(jstr_unescape_p(RPLC), RPLC);
+	unsigned int i = 3;
+	if (RPLC[0] == '-' && RPLC[1] != '\0') {
+		a.rplc = "";
+		raw_rplc = "";
+		a.rplc_len = 0;
+		i = 2;
+	} else {
+		a.rplc = (const char *)RPLC;
+		raw_rplc = (const char *)RPLC;
+		a.rplc_len = JSTR_DIFF(jstr_unescape_p(RPLC), RPLC);
+	}
 	init_defaults();
 	G.confirm_pass = 1;
 	preparse_workers(argc, argv);
@@ -1033,7 +1040,7 @@ main(int argc, char **argv)
 		jstr_errdie("%s", "Can't start the pipeline threads.\n");
 	parser_state_ty parser_state = PARSE_FLAGS;
 	file_batch_ty batch = { 0 };
-	for (i = 3; ARG; ++i) {
+	for (; ARG; ++i) {
 		if (*ARG == '-' && ARG[1] != '\0' && parser_state == PARSE_FLAGS) {
 			flush_file_batch(&a, &t, &batch);
 			if (ARG[1] == 'j') {

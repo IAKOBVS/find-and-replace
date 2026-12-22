@@ -206,17 +206,17 @@ applies `--winsize` to the slave **before** forking (no race with the child's
 first render), feeds `--phase`/`--tail` keystrokes, and reports the child's
 real exit status (including a non-blocking reap on early marker-miss).
 
-### Coverage: 86.2% of executable lines
+### Coverage: 96.3% of executable lines
 
-Coverage measured via `gcov` (`./coverage`, branch + line) after running all
-373 deterministic tests: 86.2% lines (2948/3420), 94.0% branches executed,
-73.4% of branches taken both ways (12 sources: main, io, traverse, process,
-terminal, vim, procfs, grep_worker, spsc, spmc, pipeline, ui). Remaining
-uncovered lines are allocation/thread-creation failures and rare write-error
-branches that need fault injection. Individually: `main.c` 98.0%, `io.c`
-97.3%, `traverse.c` 86.8%, `process.c` 76.1%, `terminal.c` 82.3%, `vim.c`
-95.7%, `procfs.c` 100%, `grep_worker.c` 82.8%, `spsc.c` 92.6%, `spmc.c`
-96.4%, `pipeline.c` 75.7%, `ui.c` 89.2%.
+Coverage measured via `gcov` (`./coverage`, branch + line) after the full
+deterministic suite: **96.3% lines (3574/3713)**, 96.7% branches executed
+(2761/2855), 79.1% of branches taken both ways (2259/2855), combined over
+unit and integration data for the 10 production sources (`spsc`/`spmc` are
+header-only now, so the source list is main, io, traverse, process, terminal,
+vim, procfs, grep_worker, pipeline, ui). Individually: `main.c` 98.3%,
+`io.c` 89.5%, `traverse.c` 100%, `process.c` 97.0%, `terminal.c` 94.5%,
+`vim.c` 100%, `procfs.c` 100%, `grep_worker.c` 96.6%, `pipeline.c` 93.2%,
+`ui.c` 96.7%.
 
 **Covered paths include:**
 - All flag parsing (`-F -G -g -R -E -I -Z -z -r -h`) and `--` end-of-flags
@@ -249,7 +249,7 @@ branches that need fault injection. Individually: `main.c` 98.0%, `io.c`
 - Persistent A/B/C pipeline: threads started once at startup, multi-root FIFO order, per-root flag recompiles, include/exclude filtering in A, 200-file traversal, interactive `-c` abort-on-read-error (A traversal cancel), stdout/stderr/`-l` write errors
 - Unconditional `-c` preview colors (no `isatty` gating)
 
-**Remaining uncovered** (65 lines in the 6 gcov files, mostly OS-level or dead-code paths): signal handler + terminal restore, terminal-width fallbacks (`COLUMNS` env, ioctl failure), preview width-clipping branches, giant-size guards, disk-full, permission-denied, memory allocation failure, signal interrupts during I/O, long backup suffix, stdout write error, temporary file write/close/rename errors, `-c`/`-r` + `-` conflict errors, ftw-failure exit — these require fault injection or special terminal sizes and cannot be exercised in integration tests.
+**Remaining uncovered** (139 lines across the 10 sources, mostly OS-level, allocation-failure, or dead-code paths): signal handler + terminal restore, terminal-width fallbacks (`COLUMNS` env, ioctl failure), preview width-clipping branches, giant-size guards, disk-full, permission-denied, memory allocation failure, signal interrupts during I/O, long backup suffix, stdout write error, temporary file write/close/rename errors, `-c`/`-r` + `-` conflict errors, ftw-failure exit. Most require fault injection or special terminal sizes. Two ui.c branches are dead rather than merely untested: `print_diff_lines`' scroll-skip path (`has_scroll` is false while capturing, and scrolling replays the preview cache instead), and the `new_line < 1` clamp (unreachable for monotonic, non-overlapping blocks).
 
 ### Bugs found and fixed (31 total)
 

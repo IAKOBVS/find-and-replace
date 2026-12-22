@@ -59,6 +59,30 @@ file_exists(const char *R fname)
 	return access(fname, F_OK) == 0;
 }
 
+static void
+io_sync_parent_dir(const char *R fname, size_t fname_len)
+{
+	const char *slash = jstr_memrchr(fname, '/', fname_len);
+	char dir[JSTR_IO_PATH_MAX];
+	size_t dir_len;
+	if (slash == NULL) {
+		dir[0] = '.';
+		dir_len = 1;
+	} else if (slash == fname) {
+		dir[0] = '/';
+		dir_len = 1;
+	} else {
+		dir_len = (size_t)(slash - fname);
+		memcpy(dir, fname, dir_len);
+	}
+	dir[dir_len] = '\0';
+	const int fd_dir = open(dir, O_RDONLY | O_DIRECTORY);
+	if (fd_dir != -1) {
+		(void)fsync(fd_dir);
+		(void)close(fd_dir);
+	}
+}
+
 /**
  * @anchor spec_io_write_inplace_backup
  * @brief Replace a file in place while preserving a backup.
@@ -96,10 +120,26 @@ io_write_inplace_backup(const jstr_ty *R buf, const char *R fname, size_t fname_
 		ret = JSTR_RET_ERR;
 		goto out;
 	}
-	if (jstr_chk(jstr_io_writefile_len_j(buf, fname, O_CREAT | O_TRUNC | O_WRONLY, st->st_mode & (S_IRWXO | S_IRWXG | S_IRWXU)))) {
+	const int fd = open(fname, O_CREAT | O_TRUNC | O_WRONLY, st->st_mode & 07777);
+	if (jstr_unlikely(fd == -1)) {
+		(void)rename(bak, fname);
 		ret = JSTR_RET_ERR;
 		goto out;
 	}
+	if (jstr_chk(jstr_io_writefilefd_len_j(buf, fd))) {
+		(void)close(fd);
+		(void)rename(bak, fname);
+		ret = JSTR_RET_ERR;
+		goto out;
+	}
+	(void)fchown(fd, st->st_uid, st->st_gid);
+	if (jstr_unlikely(fchmod(fd, st->st_mode & 07777)))
+		jstr_errdie("Can't set the mode of file (%s).\n", fname);
+	if (jstr_unlikely(fsync(fd)))
+		jstr_errdie("Can't sync file (%s).\n", fname);
+	if (jstr_unlikely(close(fd) == -1))
+		jstr_errdie("Can't close file (%s).\n", fname);
+	io_sync_parent_dir(fname, fname_len);
 out:
 	return ret;
 }
@@ -146,23 +186,5 @@ io_write_inplace_temp(const jstr_ty *R buf, const char *R fname, size_t fname_le
 		jstr_errdie("Can't close temp file (%s).\n", bak);
 	if (jstr_unlikely(rename(bak, fname)))
 		jstr_errdie("Can't rename temp file (%s) to original file (%s).\n", bak, fname);
-	const char *slash = jstr_memrchr(fname, '/', fname_len);
-	char dir[JSTR_IO_PATH_MAX];
-	size_t dir_len;
-	if (slash == NULL) {
-		dir[0] = '.';
-		dir_len = 1;
-	} else if (slash == fname) {
-		dir[0] = '/';
-		dir_len = 1;
-	} else {
-		dir_len = (size_t)(slash - fname);
-		memcpy(dir, fname, dir_len);
-	}
-	dir[dir_len] = '\0';
-	const int fd_dir = open(dir, O_RDONLY | O_DIRECTORY);
-	if (fd_dir != -1) {
-		(void)fsync(fd_dir);
-		(void)close(fd_dir);
-	}
+	io_sync_parent_dir(fname, fname_len);
 }

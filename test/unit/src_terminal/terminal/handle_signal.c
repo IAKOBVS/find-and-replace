@@ -64,6 +64,27 @@ int
 main(void)
 {
 	UNIT_EXPECT_EXIT(EXIT_FAILURE, { term_state = TERM_OFF; handle_signal(SIGINT); });
+	/* In raw mode the handler must not restore the terminal or exit: it only
+	 * records the signal so the TUI loop can restore in normal context. */
+	UNIT_EXPECT_EXIT(0, {
+		term_state = TERM_RAW;
+		signal_received = 0;
+		handle_signal(SIGTERM);
+		_exit(signal_received == SIGTERM ? 0 : 1);
+	});
+	/* The handler wakes a poller through the self-pipe. */
+	UNIT_EXPECT_EXIT(0, {
+		int fds[2];
+		if (pipe(fds) != 0)
+			_exit(1);
+		signal_pipe[0] = fds[0];
+		signal_pipe[1] = fds[1];
+		term_state = TERM_RAW;
+		signal_received = 0;
+		handle_signal(SIGQUIT);
+		char byte = 0;
+		_exit(read(fds[0], &byte, 1) == 1 && signal_received == SIGQUIT ? 0 : 1);
+	});
 	SPEC_SYMBOL(handle_signal);
 	UNIT_DONE();
 }

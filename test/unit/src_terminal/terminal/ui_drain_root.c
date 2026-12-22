@@ -74,6 +74,8 @@ int
 main(void)
 {
 	unit_pipeline_reset();
+	/* stop_grep closes grep_msg on shutdown; reopen it to drive C by hand. */
+	CHECK(spsc_chan_init(&P.workers[0].grep_msg, P.workers[0].grep_msg_slots, PIPELINE_GREP_MSG_DEPTH) == 0);
 	unit_root_init();
 	/* A queued D batch must be drained while waiting for workers_done:
 	 * otherwise a worker blocked on a full grep_msg queue stalls forever. */

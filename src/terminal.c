@@ -23,12 +23,14 @@ typedef enum {
 	TERM_RESTORING
 } term_state_ty;
 
-static term_state_ty term_state = TERM_OFF;
+static volatile sig_atomic_t term_state = TERM_OFF;
 static const char *env_cols;
 static const char *env_lines;
 static int ui_stop_requested;
 static int esc_char_pending;
 static volatile sig_atomic_t term_size_dirty = 1;
+static volatile sig_atomic_t signal_received;
+static int signal_pipe[2] = { -1, -1 };
 static unsigned short cached_rows;
 static unsigned short cached_cols;
 
@@ -62,6 +64,8 @@ restore_terminal(void)
 		if (jstr_unlikely(write(STDOUT_FILENO, ANSI_ALT_SCREEN_DISABLE ANSI_CURSOR_SHOW, S_LEN(ANSI_ALT_SCREEN_DISABLE ANSI_CURSOR_SHOW)) < 0)) {}
 		term_state = TERM_OFF;
 	}
+	if (signal_received)
+		_exit(EXIT_FAILURE);
 }
 
 /**
@@ -85,9 +89,26 @@ restore_terminal(void)
 static void
 handle_signal(int sig)
 {
-	(void)sig;
-	restore_terminal();
-	_exit(EXIT_FAILURE);
+	if (term_state != TERM_RAW)
+		_exit(EXIT_FAILURE);
+	signal_received = sig;
+	if (signal_pipe[1] >= 0) {
+		const unsigned char byte = 1;
+		(void)!write(signal_pipe[1], &byte, 1);
+	}
+}
+
+static void
+signal_pipe_drain(void)
+{
+	if (signal_pipe[0] < 0)
+		return;
+	unsigned char buf[16];
+	for (;;) {
+		const ssize_t n = read(signal_pipe[0], buf, sizeof buf);
+		if (n <= 0)
+			break;
+	}
 }
 
 /**
@@ -367,6 +388,17 @@ setup_terminal(void)
 	}
 	atexit(restore_terminal);
 	term_size_dirty = 1;
+	if (signal_pipe[0] < 0) {
+		if (pipe(signal_pipe) == 0) {
+			(void)fcntl(signal_pipe[0], F_SETFL, O_NONBLOCK);
+			(void)fcntl(signal_pipe[1], F_SETFL, O_NONBLOCK);
+			(void)fcntl(signal_pipe[0], F_SETFD, FD_CLOEXEC);
+			(void)fcntl(signal_pipe[1], F_SETFD, FD_CLOEXEC);
+		} else {
+			signal_pipe[0] = -1;
+			signal_pipe[1] = -1;
+		}
+	}
 	signal(SIGINT, handle_signal);
 	signal(SIGTERM, handle_signal);
 	signal(SIGQUIT, handle_signal);
@@ -828,6 +860,30 @@ confirm_render_field(const field_info_ty *info, const jstr_ty *buf, int is_activ
 static confirm_key_ty
 confirm_read_key(char *out_char)
 {
+	struct pollfd pfd[2];
+	pfd[0].fd = STDIN_FILENO;
+	pfd[0].events = POLLIN;
+	pfd[0].revents = 0;
+	pfd[1].fd = signal_pipe[0];
+	pfd[1].events = POLLIN;
+	pfd[1].revents = 0;
+	const nfds_t nfds = signal_pipe[0] >= 0 ? 2 : 1;
+	for (;;) {
+		if (signal_received)
+			return KEY_SIGNAL;
+		const int pret = poll(pfd, nfds, -1);
+		if (pret < 0) {
+			if (errno == EINTR)
+				continue;
+			return KEY_NONE;
+		}
+		if (nfds == 2 && (pfd[1].revents & POLLIN)) {
+			signal_pipe_drain();
+			return KEY_SIGNAL;
+		}
+		if (pfd[0].revents)
+			break;
+	}
 	char c;
 	ssize_t nread = read(STDIN_FILENO, &c, 1);
 	if (nread < 0 && errno == EINTR)
@@ -944,14 +1000,22 @@ confirm_read_key(char *out_char)
 static confirm_key_ty
 confirm_read_key_timeout(char *out_char, int timeout_ms)
 {
-	struct pollfd pfd;
-	pfd.fd = STDIN_FILENO;
-	pfd.events = POLLIN;
-	pfd.revents = 0;
-	const int ret = poll(&pfd, 1, timeout_ms);
+	struct pollfd pfd[2];
+	pfd[0].fd = STDIN_FILENO;
+	pfd[0].events = POLLIN;
+	pfd[0].revents = 0;
+	pfd[1].fd = signal_pipe[0];
+	pfd[1].events = POLLIN;
+	pfd[1].revents = 0;
+	const nfds_t nfds = signal_pipe[0] >= 0 ? 2 : 1;
+	const int ret = poll(pfd, nfds, timeout_ms);
 	if (ret <= 0)
 		return KEY_NONE;
-	if (pfd.revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL))
+	if (nfds == 2 && (pfd[1].revents & POLLIN)) {
+		signal_pipe_drain();
+		return KEY_SIGNAL;
+	}
+	if (pfd[0].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL))
 		return confirm_read_key(out_char);
 	return KEY_NONE;
 }
@@ -1421,11 +1485,12 @@ grep_lines_discard(size_t worker, grep_lines_ty *R lines)
 static void
 grep_lines_reserve(grep_lines_ty *R lines, size_t extra)
 {
+	FAR_ASSERT(extra <= (size_t)-1 - lines->size);
 	if (lines->size + extra <= lines->cap)
 		return;
-	size_t cap = lines->cap == 0 ? 32 : lines->cap;
-	while (cap < lines->size + extra)
-		cap *= 2;
+	size_t cap = lines->cap;
+	if (jstr_unlikely(far_cap_grow(&cap, 32, sizeof(grep_line_ty), lines->size + extra) != 0))
+		jstr_errdie("%s", "Out of memory.\n");
 	grep_line_ty *const tmp = (grep_line_ty *)realloc(lines->data, cap * sizeof *tmp);
 	if (jstr_unlikely(!tmp))
 		jstr_errdie("%s", "Out of memory.\n");
@@ -1499,8 +1564,10 @@ static void
 grep_lines_append_batch(grep_lines_ty *R lines, const grep_line_ty *R src, size_t n)
 {
 	grep_lines_reserve(lines, n);
+	FAR_ASSERT(lines->cap >= lines->size + n);
 	memcpy(lines->data + lines->size, src, n * sizeof *src);
 	lines->size += n;
+	FAR_ASSERT(lines->size <= lines->cap);
 }
 
 /**
@@ -1993,6 +2060,10 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 			needs_redraw = 1;
 			break;
 
+		case KEY_SIGNAL:
+			restore_terminal();
+			exit(EXIT_FAILURE);
+
 		case KEY_CTRL_C:
 		case KEY_CTRL_D:
 		case KEY_EOF:
@@ -2341,6 +2412,10 @@ confirm_interactive_loop(jstr_twoway_ty *R t,
 				cursors[active_field] = active_buf->size - 1;
 			needs_redraw = 1;
 			break;
+
+		case KEY_SIGNAL:
+			restore_terminal();
+			exit(EXIT_FAILURE);
 
 		case KEY_CTRL_C:
 		case KEY_CTRL_D:

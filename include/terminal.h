@@ -129,7 +129,8 @@ typedef enum {
 	KEY_ALT_J,
 	KEY_ALT_K,
 	KEY_CTRL_U,
-	KEY_CHAR
+	KEY_CHAR,
+	KEY_EOF
 } confirm_key_ty;
 
 /**

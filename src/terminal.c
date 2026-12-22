@@ -6,6 +6,7 @@
 #include "pipeline.h"
 #include "vim.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <time.h>
@@ -829,8 +830,10 @@ confirm_read_key(char *out_char)
 {
 	char c;
 	ssize_t nread = read(STDIN_FILENO, &c, 1);
-	if (nread <= 0)
+	if (nread < 0 && errno == EINTR)
 		return KEY_NONE;
+	if (nread <= 0)
+		return KEY_EOF;
 
 	*out_char = c;
 
@@ -946,9 +949,11 @@ confirm_read_key_timeout(char *out_char, int timeout_ms)
 	pfd.events = POLLIN;
 	pfd.revents = 0;
 	const int ret = poll(&pfd, 1, timeout_ms);
-	if (ret <= 0 || !(pfd.revents & POLLIN))
+	if (ret <= 0)
 		return KEY_NONE;
-	return confirm_read_key(out_char);
+	if (pfd.revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL))
+		return confirm_read_key(out_char);
+	return KEY_NONE;
 }
 
 /**
@@ -1960,6 +1965,7 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 
 		case KEY_CTRL_C:
 		case KEY_CTRL_D:
+		case KEY_EOF:
 			restore_terminal();
 			(void)jstr_io_fwrite(CONFIRM_ABORTED, 1, S_LEN(CONFIRM_ABORTED), stderr);
 			exit(EXIT_FAILURE);
@@ -2308,6 +2314,7 @@ confirm_interactive_loop(jstr_twoway_ty *R t,
 
 		case KEY_CTRL_C:
 		case KEY_CTRL_D:
+		case KEY_EOF:
 			restore_terminal();
 			(void)jstr_io_fwrite(CONFIRM_ABORTED, 1, S_LEN(CONFIRM_ABORTED), stderr);
 			exit(EXIT_FAILURE);

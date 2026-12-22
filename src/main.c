@@ -433,7 +433,8 @@ parse_long_flag(char **argv, unsigned int *i_ptr, parser_state_ty *state)
 		printf("find-and-replace %s\n", VERSION);
 		exit(EXIT_SUCCESS);
 	}
-	return 1;
+	fprintf(stderr, "find-and-replace: invalid flag '%s'. See usage below:\n\n%s", arg, usage);
+	exit(err_exit_code());
 }
 
 /**

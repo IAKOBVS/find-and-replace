@@ -34,7 +34,7 @@ static const char case_script[] =
     "\trc=0\n"
     "\tout=$(\"$PROG\" '^$' x -R --grep -j 1 \"$td/f\" 2>/dev/null) || rc=$?\n"
     "\tout=$(printf '%s\\n' \"$out\" | strip_ansi)\n"
-    "\tif [ \"$rc\" -eq 0 ] && printf '%s\\n' \"$out\" | grep -qF ':2:'; then\n"
+    "\tif [ \"$rc\" -eq 0 ] && printf '%s\\n' \"$out\" | grep -qF ':2:' && ! printf '%s\\n' \"$out\" | grep -qF ':4:'; then\n"
     "\t\techo PASS > \"$td/result\"\n"
     "\telse\n"
     "\t\techo \"FAIL: rc=$rc out=[$out]\" > \"$td/result\"\n"

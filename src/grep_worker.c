@@ -249,24 +249,22 @@ grep_msg_alloc(void)
 
 /**
  * @anchor spec_grep_msg_release
- * @brief Return a grep message object for reuse.
- * @details Best-effort non-blocking return to Stage D; falls back to free.
+ * @brief Free a grep message object.
+ * @details Stage D is the consumer of the return queue, never a producer: the
+ *          queue is fed only by Stage C. Messages released by D are freed.
  * @pre MSG is no longer referenced by the caller.
  * @param msg Message object to release.
  * @post Caller must not access MSG.
  * @par Side Effects:
- *   Publishes a pointer or frees it.
+ *   Frees the object.
  * @par Threading and Reentrancy:
- *   Called by Stage C or D.
+ *   Called only by Stage D.
  * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static void
 grep_msg_release(far_grep_msg_ty *msg)
 {
-	if (msg == NULL)
-		return;
-	if (pipeline_grep_msg_return_try_send(d_worker, msg) != 0)
-		free(msg);
+	free(msg);
 }
 
 /**
@@ -344,7 +342,7 @@ send_one_match(const char *R fname, size_t fname_len, size_t line,
 	FAR_ASSERT(mlen <= len - moff);
 	char *const block = (char *)malloc(fname_len + 1 + len + 1);
 	if (jstr_unlikely(!block))
-		return;
+		jstr_errdie("%s", "Out of memory.\n");
 	memcpy(block, fname, fname_len);
 	block[fname_len] = '\0';
 	memcpy(block + fname_len + 1, data, len);
@@ -395,6 +393,8 @@ scan_content(const char *R fname, size_t fname_len, const jstr_ty *R buf)
 	const char *p = d;
 	int first = 1;
 	for (size_t line = 1;; ++line) {
+		if (p == d + n)
+			break;
 		const char *nl = (const char *)memchr(p, '\n', (size_t)(d + n - p));
 		const size_t line_len = (nl != NULL) ? (size_t)(nl - p) : (size_t)(d + n - p);
 		const char *const line_data = line_len ? p : "";
@@ -536,11 +536,14 @@ static cached_file_ty *
 cache_add(const char *R fname, size_t fname_len, size_t size, unsigned int mode, jstr_ty *R content)
 {
 	if (cache_size >= cache_cap) {
-		cache_cap = cache_cap == 0 ? 32 : cache_cap * 2;
-		cached_file_ty *const tmp = (cached_file_ty *)realloc(cache, cache_cap * sizeof *tmp);
+		size_t cap = cache_cap;
+		if (jstr_unlikely(far_cap_grow(&cap, 32, sizeof(cached_file_ty), cache_size + 1) != 0))
+			jstr_errdie("%s", "Out of memory.\n");
+		cached_file_ty *const tmp = (cached_file_ty *)realloc(cache, cap * sizeof *tmp);
 		if (jstr_unlikely(!tmp))
 			jstr_errdie("%s", "Out of memory.\n");
 		cache = tmp;
+		cache_cap = cap;
 	}
 	cached_file_ty *const file = &cache[cache_size++];
 	memset(file, 0, sizeof *file);
@@ -742,8 +745,14 @@ grep_worker_thread(void *arg)
 		while ((cfg = pipeline_grep_cfg_try_recv(d_worker)) != NULL) {
 			const int full = cfg->kind == GREP_CFG_FULL;
 			const int stop = cfg->kind == GREP_CFG_STOP;
-			if (stop)
+			if (stop) {
+				free(cfg->find);
+				free(cfg->files);
+				free(cfg->include);
+				free(cfg->exclude);
+				free(cfg);
 				goto out;
+			}
 			cfg_compile(cfg);
 			free(cfg);
 			rescan_all(full);
@@ -772,6 +781,16 @@ out:
 		far_grep_msg_ty *msg;
 		while ((msg = pipeline_grep_msg_return_try_recv(d_worker)) != NULL)
 			free(msg);
+	}
+	{
+		grep_cfg_ty *cfg;
+		while ((cfg = pipeline_grep_cfg_try_recv(d_worker)) != NULL) {
+			free(cfg->find);
+			free(cfg->files);
+			free(cfg->include);
+			free(cfg->exclude);
+			free(cfg);
+		}
 	}
 	if (retire_cur != NULL)
 		retire_free_all(retire_cur);

@@ -97,10 +97,11 @@ main(void)
 	C.limit = (size_t)-1;
 	jstr_free_j(&content);
 
-	/* send_one_match silently drops the match when the block cannot be allocated. */
-	fail_malloc = 1;
-	send_one_match("f", 1, 1, "d", 1, 0, 1, 1);
-	CHECK(batch_n == 0);
+	/* send_one_match dies instead of dropping the match when the block cannot be allocated. */
+	UNIT_EXPECT_EXIT(EXIT_FAILURE, {
+		fail_malloc = 1;
+		send_one_match("f", 1, 1, "d", 1, 0, 1, 1);
+	});
 	fail_malloc = 0;
 
 	/* grep_msg_alloc dies on allocation failure. */

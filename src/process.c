@@ -63,6 +63,8 @@ grep_scan_to_buf(const jstr_twoway_ty *R t, const jstr_ty *R buf,
 	const char *p = d;
 	for (size_t line = 1;; ++line) {
 		FAR_ASSERT(p >= d && p <= d + n);
+		if (p == d + n)
+			break;
 		const char *nl = memchr(p, '\n', (size_t)(d + n - p));
 		const size_t line_len = (nl != NULL) ? (size_t)(nl - p) : (size_t)(d + n - p);
 		const char *const line_data = line_len ? p : "";
@@ -93,6 +95,8 @@ grep_scan_to_buf(const jstr_twoway_ty *R t, const jstr_ty *R buf,
 		if (nl == NULL)
 			break;
 		p = nl + 1;
+		if (p == d + n)
+			break;
 	}
 	return JSTR_RET_SUCC;
 }
@@ -131,6 +135,8 @@ grep_collect_file_n(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char 
 	const size_t n = buf->size;
 	const char *p = d;
 	for (size_t line = 1;; ++line) {
+		if (p == d + n)
+			break;
 		const char *nl = memchr(p, '\n', (size_t)(d + n - p));
 		const size_t line_len = (nl != NULL) ? (size_t)(nl - p) : (size_t)(d + n - p);
 		const char *const line_data = line_len ? p : "";
@@ -155,10 +161,13 @@ grep_collect_file_n(const jstr_twoway_ty *R t, const jstr_ty *R buf, const char 
 		if (matched) {
 			G.grep_matched = 1;
 			if (G.grep_lines.size >= G.grep_lines.cap) {
-				G.grep_lines.cap = (G.grep_lines.cap == 0 ? 32 : G.grep_lines.cap * 2);
-				grep_line_ty *const tmp = (grep_line_ty *)realloc(G.grep_lines.data, G.grep_lines.cap * sizeof(grep_line_ty));
+				size_t cap = G.grep_lines.cap;
+				if (jstr_unlikely(far_cap_grow(&cap, 32, sizeof(grep_line_ty), G.grep_lines.size + 1) != 0))
+					jstr_errdie("%s", "Out of memory allocating grep results.\n");
+				grep_line_ty *const tmp = (grep_line_ty *)realloc(G.grep_lines.data, cap * sizeof(grep_line_ty));
 				DIE_IF(!tmp, "%s", "Out of memory allocating grep results.\n");
 				G.grep_lines.data = tmp;
+				G.grep_lines.cap = cap;
 			}
 			G.grep_lines.data[G.grep_lines.size].fname = fname;
 			G.grep_lines.data[G.grep_lines.size].fname_len = fname_len;
@@ -610,6 +619,9 @@ static void
 maybe_send_eos(root_ctx_ty *R root, size_t worker)
 {
 	FAR_ASSERT(root != NULL);
+	FAR_ASSERT(atomic_load_explicit(&root->workers_done, memory_order_relaxed) <= pipeline_worker_count());
+	FAR_ASSERT(atomic_load_explicit(&root->jobs_done, memory_order_relaxed) <=
+	           atomic_load_explicit(&root->total, memory_order_relaxed));
 	if (!atomic_load_explicit(&root->eos_taken, memory_order_acquire))
 		return;
 	atomic_store_explicit(&root->phase, ROOT_DRAINING, memory_order_release);
@@ -725,6 +737,8 @@ process_thread(void *arg)
 				continue;
 			}
 			if (job->kind == FAR_JOB_EOS) {
+				FAR_ASSERT(job->root == root);
+				FAR_ASSERT(job->seq == atomic_load_explicit(&root->total, memory_order_acquire));
 				atomic_store_explicit(&root->eos_taken, true, memory_order_release);
 				finish_worker(root, worker);
 				break;

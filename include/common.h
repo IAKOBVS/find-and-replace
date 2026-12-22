@@ -40,6 +40,26 @@
 #define DIE()               DIE_IF(1)
 #define R                   JSTR_RESTRICT
 
+/* Grow *CAP (doubling from MIN_CAP) until *CAP >= NEED. Returns 0 on success,
+ * -1 if the doubling or the CAP * ELEM_SIZE byte count would overflow size_t.
+ * *CAP is unchanged on failure. */
+static inline int
+far_cap_grow(size_t *R cap, size_t min_cap, size_t elem_size, size_t need)
+{
+	size_t next = *cap == 0 ? min_cap : *cap;
+	if (jstr_unlikely(elem_size == 0 || next == 0))
+		return -1;
+	while (next < need) {
+		if (jstr_unlikely(next > SIZE_MAX / 2))
+			return -1;
+		next *= 2;
+	}
+	if (jstr_unlikely(next > SIZE_MAX / elem_size))
+		return -1;
+	*cap = next;
+	return 0;
+}
+
 typedef struct range_ty {
 	size_t start;
 	size_t end;

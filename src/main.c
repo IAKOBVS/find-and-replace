@@ -633,7 +633,9 @@ static void
 batch_add(file_batch_ty *R batch, const char *path, const struct stat *st)
 {
 	if (batch->size >= batch->cap) {
-		const size_t cap = batch->cap == 0 ? 16 : batch->cap * 2;
+		size_t cap = batch->cap;
+		if (jstr_unlikely(far_cap_grow(&cap, 16, sizeof(far_path_stat_ty), batch->size + 1) != 0))
+			jstr_errdie("%s", "Out of memory.\n");
 		far_path_stat_ty *const tmp = (far_path_stat_ty *)realloc(batch->data, cap * sizeof *tmp);
 		if (jstr_unlikely(!tmp))
 			jstr_errdie("%s", "Out of memory.\n");

@@ -96,6 +96,8 @@ spmc_chan_send(spmc_chan_ty *c, void *v)
 		spmc_slot_ty *const slot = &c->slots[c->tail & c->mask];
 		FAR_ASSERT((c->tail & c->mask) == (size_t)(slot - c->slots));
 		const size_t seq = atomic_load_explicit(&slot->seq, memory_order_acquire);
+		FAR_ASSERT(seq == c->tail ||
+		           (c->tail >= c->cap && seq == c->tail - c->cap + 1));
 		if (seq == c->tail) {
 			slot->v = v;
 			atomic_store_explicit(&slot->seq, c->tail + 1, memory_order_release);
@@ -170,6 +172,7 @@ spmc_chan_try_recv(spmc_chan_ty *c)
 	for (;;) {
 		const size_t head = atomic_load_explicit(&c->head, memory_order_relaxed);
 		spmc_slot_ty *const slot = &c->slots[head & c->mask];
+		FAR_ASSERT((head & c->mask) == (size_t)(slot - c->slots));
 		const size_t seq = atomic_load_explicit(&slot->seq, memory_order_acquire);
 		if (seq != head + 1)
 			return NULL;

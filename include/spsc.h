@@ -27,7 +27,27 @@ typedef struct spsc_chan_ty {
 	size_t ctail;
 	alignas(64) atomic_size_t tail;
 	size_t phead;
+#if defined(ENABLE_ASSERTS)
+	atomic_flag producer_busy;
+#endif
 } spsc_chan_ty;
+
+#if defined(ENABLE_ASSERTS)
+static inline void
+spsc_producer_enter(spsc_chan_ty *c)
+{
+	FAR_ASSERT(!atomic_flag_test_and_set_explicit(&c->producer_busy, memory_order_acquire));
+}
+
+static inline void
+spsc_producer_leave(spsc_chan_ty *c)
+{
+	atomic_flag_clear_explicit(&c->producer_busy, memory_order_release);
+}
+#else
+#define spsc_producer_enter(c) ((void)(c))
+#define spsc_producer_leave(c) ((void)(c))
+#endif
 
 /**
  * @anchor spec_spsc_backoff
@@ -96,7 +116,14 @@ spsc_chan_init(spsc_chan_ty *c, void **slots, size_t cap)
 	c->ctail = 0;
 	c->phead = 0;
 	atomic_init(&c->closed, false);
+#if defined(ENABLE_ASSERTS)
+	atomic_flag_clear(&c->producer_busy);
+#endif
 	FAR_ASSERT((c->cap & c->mask) == 0);
+	FAR_ASSERT(c->mask == c->cap - 1);
+	FAR_ASSERT(atomic_load_explicit(&c->head, memory_order_relaxed) == 0);
+	FAR_ASSERT(atomic_load_explicit(&c->tail, memory_order_relaxed) == 0);
+	FAR_ASSERT(c->ctail == 0 && c->phead == 0);
 	return 0;
 }
 
@@ -198,20 +225,26 @@ static inline int
 spsc_chan_send(spsc_chan_ty *c, void *v)
 {
 	unsigned int spin = 0;
+	spsc_producer_enter(c);
 	const size_t tail = atomic_load_explicit(&c->tail, memory_order_relaxed);
 	size_t phead = c->phead;
 	FAR_ASSERT(phead <= tail);
+	FAR_ASSERT(tail - phead <= c->cap);
 	for (;;) {
-		if (atomic_load_explicit(&c->closed, memory_order_acquire))
+		if (atomic_load_explicit(&c->closed, memory_order_acquire)) {
+			spsc_producer_leave(c);
 			return -1;
+		}
 		if (tail - phead < c->cap) {
 			c->slots[tail & c->mask] = v;
 			atomic_store_explicit(&c->tail, tail + 1, memory_order_release);
 			c->phead = phead;
+			spsc_producer_leave(c);
 			return 0;
 		}
 		phead = atomic_load_explicit(&c->head, memory_order_acquire);
 		FAR_ASSERT(phead <= tail);
+		FAR_ASSERT(tail - phead <= c->cap);
 		spsc_backoff(&spin);
 	}
 }
@@ -241,18 +274,24 @@ spsc_chan_try_send(spsc_chan_ty *c, void *v)
 {
 	if (atomic_load_explicit(&c->closed, memory_order_acquire))
 		return -1;
+	spsc_producer_enter(c);
 	const size_t tail = atomic_load_explicit(&c->tail, memory_order_relaxed);
 	size_t phead = c->phead;
 	FAR_ASSERT(phead <= tail);
+	FAR_ASSERT(tail - phead <= c->cap);
 	if (tail - phead >= c->cap) {
 		phead = atomic_load_explicit(&c->head, memory_order_acquire);
 		c->phead = phead;
 		FAR_ASSERT(phead <= tail);
-		if (tail - phead >= c->cap)
+		if (tail - phead >= c->cap) {
+			spsc_producer_leave(c);
 			return -1;
+		}
 	}
+	FAR_ASSERT(tail - phead < c->cap);
 	c->slots[tail & c->mask] = v;
 	atomic_store_explicit(&c->tail, tail + 1, memory_order_release);
+	spsc_producer_leave(c);
 	return 0;
 }
 

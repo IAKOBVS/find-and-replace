@@ -63,7 +63,14 @@ unit_pipeline_reset(void)
 int
 main(void)
 {
+	int p[2];
+	CHECK(pipe(p) == 0);
+	int old_stdin = dup(STDIN_FILENO);
+	CHECK(old_stdin >= 0);
+	CHECK(dup2(p[0], STDIN_FILENO) >= 0);
 	CHECK(confirm_read_key_timeout(NULL, 0) == KEY_NONE);
+	CHECK(dup2(old_stdin, STDIN_FILENO) >= 0);
+	close(old_stdin); close(p[0]); close(p[1]);
 	char path[PATH_MAX]; UNIT_TMP(path, "keys-timeout");
 	unit_write_file(path, "x", 1);
 	int fd = open(path, O_RDONLY);

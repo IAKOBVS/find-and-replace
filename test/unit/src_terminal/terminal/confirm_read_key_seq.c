@@ -82,7 +82,7 @@ main(void)
 
 	close(unit_master);
 	unit_master = -1;
-	CHECK(confirm_read_key(&c) == KEY_NONE);
+	CHECK(confirm_read_key(&c) == KEY_EOF);
 
 	SPEC_SYMBOL(confirm_read_key);
 	UNIT_DONE();

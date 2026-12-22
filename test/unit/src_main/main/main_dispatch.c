@@ -84,7 +84,7 @@ main(void)
 	unit_main_run(6, v_grep_conflict, 2);
 	unit_main_run(5, v_dash_stdin, EXIT_SUCCESS);
 	unit_main_run(4, v_unknown_flag, EXIT_FAILURE);
-	unit_main_run(4, v_unknown_long, EXIT_SUCCESS);
+	unit_main_run(4, v_unknown_long, EXIT_FAILURE);
 	unit_main_run(4, v_include_missing, EXIT_FAILURE);
 	unit_main_run(4, v_exclude_missing, EXIT_FAILURE);
 	unit_main_run(5, v_confirm_stdin, EXIT_FAILURE);

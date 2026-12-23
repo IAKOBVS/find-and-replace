@@ -99,34 +99,40 @@ TakeEOS(r) ==
     /\ st' = [st EXCEPT ![r].eosTaken = TRUE]
     /\ UNCHANGED nextRoot
 
-\* A B worker finishes this root: maybe_send_eos (src/process.c:618).
-\* It re-stores DRAINING from every worker that observes eos_taken, and
-\* the last worker publishes EOS once jobs_done = total.
+\* finish_worker (src/process.c:676): a B worker records its completion by
+\* bumping workers_done, and maybe_send_eos re-stores DRAINING. This is one
+\* step only: publishing EOS is the separate MaybeSendEOS action below, so
+\* TLC explores the two-step window between the counter bump and the
+\* barrier test that an atomic model hides.
 FinishWorker(r, w) ==
     /\ st[r].phase \in {"ENUMERATED", "DRAINING"}
     /\ st[r].eosTaken
     /\ w \in 1..Workers
     /\ w \notin st[r].finished
-    /\ LET cur == st[r]
-           wd == cur.workersDone + 1
-           fin == cur.finished \cup {w}
-           barrier == wd = Workers /\ cur.jobsDone = cur.total
-           sent == barrier /\ ~cur.eosSent
-           next == [phase |-> IF sent THEN "EOS" ELSE "DRAINING",
-                    published |-> cur.published,
-                    retired |-> cur.retired,
-                    grepLive |-> cur.grepLive,
-                    wasEOS |-> IF sent THEN TRUE ELSE cur.wasEOS,
-                    total |-> cur.total,
-                    jobsDone |-> cur.jobsDone,
-                    resultsDone |-> cur.resultsDone,
-                    workersDone |-> wd,
-                    finished |-> fin,
-                    eosTaken |-> cur.eosTaken,
-                    eosSent |-> IF sent THEN TRUE ELSE cur.eosSent,
-                    eosToC |-> IF sent /\ ~cur.grepLive THEN TRUE ELSE cur.eosToC,
-                    eosConsumed |-> cur.eosConsumed]
-       IN st' = [st EXCEPT ![r] = next]
+    /\ st' = [st EXCEPT ![r].workersDone = st[r].workersDone + 1,
+                        ![r].finished = st[r].finished \cup {w},
+                        ![r].phase = "DRAINING"]
+    /\ UNCHANGED nextRoot
+
+\* maybe_send_eos (src/process.c:619): a worker re-tests the barrier after
+\* bumping a counter. The first call that observes workers_done = Workers
+\* and jobs_done = total publishes EOS. It is enabled as an independent
+\* step so it can interleave with the remaining workers' increments, which
+\* is exactly the implementation's non-atomic window. Since workers_done
+\* and jobs_done only grow, the interleaving cannot publish EOS early, but
+\* the model is what checks that.
+MaybeSendEOS ==
+    /\ \E r \in 1..Roots :
+        LET cur == st[r]
+        IN /\ cur.eosTaken
+           /\ ~cur.eosSent
+           /\ cur.workersDone = Workers
+           /\ cur.jobsDone = cur.total
+           /\ cur.phase \in {"ENUMERATED", "DRAINING"}
+           /\ st' = [st EXCEPT ![r].phase = "EOS",
+                                 ![r].wasEOS = TRUE,
+                                 ![r].eosSent = TRUE,
+                                 ![r].eosToC = IF ~cur.grepLive THEN TRUE ELSE cur.eosToC]
     /\ UNCHANGED nextRoot
 
 \* C (main) consumes one data result.
@@ -171,6 +177,7 @@ Next ==
     \/ \E r \in 1..Roots : StartRoot(r) \/ Publish(r) \/ Enumerate(r)
        \/ ProcessJob(r) \/ TakeEOS(r) \/ ConsumeData(r) \/ ConsumeEOS(r)
        \/ RetireNonGrep(r) \/ RetireGrepFull(r) \/ RetireGrepSelect(r)
+    \/ MaybeSendEOS
     \/ \E r \in 1..Roots, w \in 1..Workers : FinishWorker(r, w)
 
 Spec == Init /\ [][Next]_vars
@@ -188,6 +195,10 @@ NoRetireBeforeEOS == \A r \in 1..Roots : st[r].retired => st[r].wasEOS
 
 \* A retired root is fully drained: every B worker finished.
 RetiredDrained == \A r \in 1..Roots : st[r].retired => st[r].workersDone = Workers
+
+\* The EOS barrier holds even across the split counter bump / barrier test:
+\* EOS is only published after every worker and every job finished.
+EOSImpliesDrained == \A r \in 1..Roots : st[r].eosSent => st[r].workersDone = Workers
 
 \* Every root reaches DRAINING/EOS/DONE only after A enumerated it.
 PhaseOrder == \A r \in 1..Roots :

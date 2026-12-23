@@ -67,6 +67,7 @@ unit_wake_workers(void *unused)
 	struct timespec ts = { 0, 5000000 };
 	nanosleep(&ts, NULL);
 	atomic_store(&unit_root.workers_done, pipeline_worker_count());
+	atomic_store(&P.workers[0].exited_epoch, pipeline_root_epoch());
 	return NULL;
 }
 

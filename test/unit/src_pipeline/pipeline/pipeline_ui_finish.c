@@ -90,7 +90,7 @@ main(void)
 	void *ack_slots[PIPELINE_UI_DEPTH];
 	CHECK(spsc_chan_init(&P.ui_cmd, cmd_slots, PIPELINE_UI_DEPTH) == 0);
 	CHECK(spsc_chan_init(&P.ui_ack, ack_slots, PIPELINE_UI_DEPTH) == 0);
-	CHECK(pipeline_ui_ack_send(0) == 0);
+	CHECK(pipeline_ui_ack_send(0, 0) == 0);
 	CHECK(pipeline_ui_finish() == 0);
 	SPEC_SYMBOL(pipeline_ui_finish);
 	UNIT_DONE();

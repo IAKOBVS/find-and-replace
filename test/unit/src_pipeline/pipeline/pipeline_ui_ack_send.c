@@ -88,7 +88,7 @@ main(void)
 	memset(&P, 0, sizeof P);
 	void *slots[PIPELINE_UI_DEPTH];
 	CHECK(spsc_chan_init(&P.ui_ack, slots, PIPELINE_UI_DEPTH) == 0);
-	CHECK(pipeline_ui_ack_send(17) == 0);
+	CHECK(pipeline_ui_ack_send(5, 17) == 0);
 	CHECK(pipeline_ui_ack_recv() == 17);
 	SPEC_SYMBOL(pipeline_ui_ack_send);
 	UNIT_DONE();

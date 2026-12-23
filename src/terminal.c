@@ -34,6 +34,8 @@ static int signal_pipe[2] = { -1, -1 };
 static unsigned short cached_rows;
 static unsigned short cached_cols;
 
+static void ui_drain_root(root_ctx_ty *root);
+
 #define TERM_ROWS_FALLBACK 24
 #define TERM_COLS_FALLBACK 80
 
@@ -1726,6 +1728,7 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 	int quit = 0;
 	unsigned long grep_gen = 0;
 	unsigned long full_rescan_gen = 0;
+	unsigned long root_gen = root != NULL ? root->gen : 0;
 	char filter_err[160] = "";
 	const size_t grep_workers = pipeline_worker_count();
 	size_t grep_eos_seen = 0;
@@ -1750,6 +1753,8 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 		while ((ucmd = pipeline_ui_cmd_try_recv()) != NULL) {
 			if (ucmd->kind == FAR_UI_ROOT) {
 				current_root = ucmd->root;
+				root_gen = current_root != NULL ? current_root->gen : 0;
+				free(ucmd);
 				phase = GREP_UI_LIVE;
 				grep_eos_seen = 0;
 				needs_redraw = 1;
@@ -1794,8 +1799,9 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 					} else if (phase == GREP_UI_LIVE) {
 						phase = GREP_UI_READY;
 					}
+					ui_drain_root(current_root);
 					current_root = NULL;
-					pipeline_ui_ack_send(0);
+					pipeline_ui_ack_send(root_gen, 0);
 					needs_redraw = 1;
 				}
 				grep_msg_release(msg_worker, msg);
@@ -1846,14 +1852,16 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 		if (pending_enter && G.grep_lines.size > 0 && G.selected_line < G.grep_lines.size) {
 			restore_terminal();
 			grep_emit_selected();
-			pipeline_ui_ack_send(0);
+			ui_drain_root(current_root);
+			pipeline_ui_ack_send(root_gen, 0);
 			return JSTR_RET_SUCC;
 		}
 		if (visible_dirty && grep_now_ms() - last_redraw >= GREP_REDRAW_MS)
 			needs_redraw = 1;
 		if (quit) {
 			phase = GREP_UI_QUIT;
-			pipeline_ui_ack_send(0);
+			ui_drain_root(current_root);
+			pipeline_ui_ack_send(root_gen, 0);
 			break;
 		}
 		if (needs_rescan && rescan_due != 0 && grep_now_ms() >= rescan_due)
@@ -1987,7 +1995,8 @@ grep_interactive_loop(jstr_twoway_ty *R t,
 			if (G.grep_lines.size > 0 && G.selected_line < G.grep_lines.size) {
 				restore_terminal();
 				grep_emit_selected();
-				pipeline_ui_ack_send(0);
+				ui_drain_root(current_root);
+				pipeline_ui_ack_send(root_gen, 0);
 				return JSTR_RET_SUCC;
 			}
 			pending_enter = 1;
@@ -2605,9 +2614,20 @@ ui_drain_root(root_ctx_ty *R root)
 				drained = 1;
 			}
 		}
-		if (root == NULL ||
-		    atomic_load_explicit(&root->workers_done, memory_order_acquire) >= workers)
+		if (root == NULL)
 			break;
+		if (atomic_load_explicit(&root->workers_done, memory_order_acquire) >= workers) {
+			const unsigned long epoch = pipeline_root_epoch();
+			int exited = 1;
+			for (size_t w = 0; w < workers; ++w) {
+				if (atomic_load_explicit(&P.workers[w].exited_epoch, memory_order_acquire) < epoch) {
+					exited = 0;
+					break;
+				}
+			}
+			if (exited)
+				break;
+		}
 		if (!drained) {
 			struct timespec ts = { 0, 1000000 };
 			nanosleep(&ts, NULL);
@@ -2645,15 +2665,16 @@ terminal_ui_thread(void *arg)
 		if (cmd == NULL || cmd->kind == FAR_UI_STOP)
 			break;
 		if (cmd->kind == FAR_UI_END) {
-			pipeline_ui_ack_send(0);
+			pipeline_ui_ack_send(0, 0);
 			if (ui_quit)
 				break;
 			continue;
 		}
 		root_ctx_ty *const root = cmd->root;
+		free(cmd);
 		if (ui_quit) {
 			ui_drain_root(root);
-			pipeline_ui_ack_send(0);
+			pipeline_ui_ack_send(root->gen, 0);
 			continue;
 		}
 		jstr_empty_j(&G.interactive_find_buf);

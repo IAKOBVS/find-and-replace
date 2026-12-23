@@ -39,21 +39,25 @@ main(void)
 	spsc_chan_close(&P.cmd);
 	memset(&root, 0, sizeof root);
 	CHECK(pipeline_run(&root) == JSTR_RET_ERR);
+	free(pipeline_ui_cmd_try_recv());
 
 	unit_setup();
 	spsc_chan_close(&P.ui_ack);
 	memset(&root, 0, sizeof root);
 	CHECK(pipeline_run(&root) == JSTR_RET_ERR);
+	free(pipeline_ui_cmd_try_recv());
 
 	unit_setup();
-	CHECK(spsc_chan_try_send(&P.ui_ack, (void *)(uintptr_t)2) == 0);
+	CHECK(pipeline_ui_ack_send(atomic_load_explicit(&root_gen, memory_order_relaxed) + 1, 1) == 0);
 	memset(&root, 0, sizeof root);
 	CHECK(pipeline_run(&root) == JSTR_RET_ERR);
+	free(pipeline_ui_cmd_try_recv());
 
 	unit_setup();
-	CHECK(spsc_chan_try_send(&P.ui_ack, (void *)(uintptr_t)1) == 0);
+	CHECK(pipeline_ui_ack_send(atomic_load_explicit(&root_gen, memory_order_relaxed) + 1, 0) == 0);
 	memset(&root, 0, sizeof root);
 	CHECK(pipeline_run(&root) == JSTR_RET_SUCC);
+	free(pipeline_ui_cmd_try_recv());
 
 	/* Plain path: a closed command queue also reports an error. */
 	unit_setup();

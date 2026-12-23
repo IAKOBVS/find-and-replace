@@ -145,6 +145,11 @@ typedef struct far_ui_cmd_ty {
 	root_ctx_ty *root;
 } far_ui_cmd_ty;
 
+typedef struct far_ui_ack_ty {
+	unsigned long gen;
+	int status;
+} far_ui_ack_ty;
+
 struct root_ctx_ty {
 	far_root_kind_ty kind;
 	const char *path;
@@ -156,6 +161,7 @@ struct root_ctx_ty {
 	args_ty *a;
 	jstr_twoway_ty *t;
 	int grep_live;
+	unsigned long gen;
 	atomic_bool cancel;
 	atomic_size_t total;
 	atomic_size_t jobs_done;

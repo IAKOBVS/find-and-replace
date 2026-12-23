@@ -15,7 +15,7 @@ static const char case_script[] =
     "\n"
     "t_signal_term() {\n"
     "\ttd=$1\n"
-    "\tpdrive --prog sleep --rc \"$td/rc\" --signal TERM -- timeout 10 sleep 999\n"
+    "\tpdrive --prog sleep --rc \"$td/rc\" --timeout 5 --signal TERM -- 999\n"
     "\tr=$(cat \"$td/rc\" 2>/dev/null)\n"
     "\t[ \"$r\" = \"sig:15\" ] && echo PASS > \"$td/result\" || echo \"FAIL: rc=$r, expected sig:15\" > \"$td/result\"\n"
     "}\n"

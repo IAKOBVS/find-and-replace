@@ -39,6 +39,7 @@ typedef struct b_worker_ty {
 	alignas(64) spsc_chan_ty res_return;
 	alignas(64) void *res_return_slots[PIPELINE_RESULT_RETURN_DEPTH];
 	alignas(64) atomic_ulong eos_epoch;
+	alignas(64) atomic_ulong exited_epoch;
 	alignas(64) spsc_chan_ty grep_cfg;
 	alignas(64) void *grep_cfg_slots[PIPELINE_UI_DEPTH];
 	alignas(64) spsc_chan_ty grep_msg;
@@ -60,6 +61,8 @@ typedef struct pipeline_state_ty {
 	alignas(64) void *ui_cmd_slots[PIPELINE_UI_DEPTH];
 	alignas(64) spsc_chan_ty ui_ack;
 	alignas(64) void *ui_ack_slots[PIPELINE_UI_DEPTH];
+	alignas(64) far_ui_ack_ty ui_ack_ring[PIPELINE_UI_DEPTH];
+	unsigned long ui_ack_seq;
 	b_worker_ty *workers;
 	far_thread_ty *process_threads;
 	far_thread_ty *grep_threads;
@@ -762,6 +765,7 @@ pipeline_ui_cmd_try_recv(void)
  *          All pointer inputs must remain valid for the call duration.
  *          Failures never leave a partially published queue item, file, or result.
  * @pre The owning module is initialized and all documented preconditions hold.
+ * @param gen root generation that produced the acknowledgement.
  * @param status acknowledgement status.
  * @return Zero on success; nonzero on failure, except documented predicates.
  * @post On success, all documented outputs, ownership transfers, and counters are updated;
@@ -773,9 +777,13 @@ pipeline_ui_cmd_try_recv(void)
  * @note Behavior is defined by current implementation contracts and checked error paths.
  */
 static inline int
-pipeline_ui_ack_send(int status)
+pipeline_ui_ack_send(unsigned long gen, int status)
 {
-	return spsc_chan_send(&P.ui_ack, (void *)(uintptr_t)(status + 1));
+	far_ui_ack_ty *const ack = &P.ui_ack_ring[P.ui_ack_seq % PIPELINE_UI_DEPTH];
+	++P.ui_ack_seq;
+	ack->gen = gen;
+	ack->status = status;
+	return spsc_chan_send(&P.ui_ack, ack);
 }
 /**
  * @anchor spec_pipeline_ui_ack_recv
@@ -798,10 +806,38 @@ pipeline_ui_ack_send(int status)
 static inline int
 pipeline_ui_ack_recv(void)
 {
-	void *const v = spsc_chan_recv(&P.ui_ack);
-	if (v == NULL)
+	far_ui_ack_ty *const ack = (far_ui_ack_ty *)spsc_chan_recv(&P.ui_ack);
+	if (ack == NULL)
 		return -1;
-	return (int)(uintptr_t)v - 1;
+	return ack->status;
+}
+/**
+ * @anchor spec_pipeline_ui_ack_recv_gen
+ * @brief Wait for the acknowledgement of one root generation.
+ *
+ * @details Discards acknowledgements tagged with another generation so a
+ *          stale ack can never retire a root that is still running.
+ * @pre The owning module is initialized and all documented preconditions hold.
+ * @param gen root generation to match.
+ * @return The acknowledgement status, or -1 when the channel is closed.
+ * @post On success, the matching acknowledgement is consumed;
+ *       on failure, no acknowledgement is consumed.
+ * @par Side Effects:
+ *   None beyond consuming one or more queued acknowledgements.
+ * @par Threading and Reentrancy:
+ *   Main thread only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static inline int
+pipeline_ui_ack_recv_gen(unsigned long gen)
+{
+	for (;;) {
+		far_ui_ack_ty *const ack = (far_ui_ack_ty *)spsc_chan_recv(&P.ui_ack);
+		if (ack == NULL)
+			return -1;
+		if (ack->gen == gen)
+			return ack->status;
+	}
 }
 /**
  * @anchor spec_pipeline_ui_finish

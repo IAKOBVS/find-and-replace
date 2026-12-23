@@ -30,6 +30,7 @@ typedef enum {
 pipeline_state_ty P;
 static _Atomic(root_ctx_ty *) current_root;
 static atomic_ulong root_epoch;
+static atomic_ulong root_gen;
 static atomic_int pipe_life;
 
 static alignas(64) b_worker_ty static_workers[PIPELINE_STATIC_WORKERS];
@@ -320,6 +321,8 @@ pipeline_start(void)
 	P.worker_count = P.requested_workers;
 	atomic_init(&current_root, NULL);
 	atomic_init(&root_epoch, 0);
+	atomic_init(&root_gen, 0);
+	P.ui_ack_seq = 0;
 	P.grep_count = P.worker_count;
 	if (P.worker_count <= PIPELINE_STATIC_WORKERS) {
 		P.workers = static_workers;
@@ -349,6 +352,7 @@ pipeline_start(void)
 	}
 	for (size_t i = 0; i < P.worker_count; ++i) {
 		atomic_init(&P.workers[i].eos_epoch, 0);
+		atomic_init(&P.workers[i].exited_epoch, 0);
 		if (jstr_unlikely(spsc_chan_init(&P.workers[i].done, P.workers[i].done_slots, PIPELINE_DONE_DEPTH) != 0 ||
 		                 spsc_chan_init(&P.workers[i].grep_work, P.workers[i].grep_work_slots, PIPELINE_GREP_WORK_DEPTH) != 0 ||
 		                 spsc_chan_init(&P.workers[i].res_return, P.workers[i].res_return_slots, PIPELINE_RESULT_RETURN_DEPTH) != 0 ||
@@ -540,18 +544,28 @@ pipeline_run(root_ctx_ty *R root)
 	atomic_init(&root->prod_errs, 0);
 	root->seq = 0;
 	if (G.mode & MODE_GREP && G.grep_collect && isatty(STDIN_FILENO) && isatty(STDOUT_FILENO)) {
-		far_ui_cmd_ty cmd;
-		cmd.kind = FAR_UI_ROOT;
-		cmd.root = root;
-		if (jstr_unlikely(spsc_chan_send(&P.ui_cmd, &cmd) != 0))
+		far_ui_cmd_ty *const cmd = (far_ui_cmd_ty *)malloc(sizeof *cmd);
+		if (jstr_unlikely(!cmd))
 			return JSTR_RET_ERR;
+		cmd->kind = FAR_UI_ROOT;
+		cmd->root = root;
+		root->gen = atomic_fetch_add_explicit(&root_gen, 1, memory_order_relaxed) + 1;
+		if (jstr_unlikely(spsc_chan_send(&P.ui_cmd, cmd) != 0)) {
+			free(cmd);
+			return JSTR_RET_ERR;
+		}
 		if (jstr_unlikely(spsc_chan_send(&P.cmd, root) != 0))
 			return JSTR_RET_ERR;
-		const int status = pipeline_ui_ack_recv();
+		const int status = pipeline_ui_ack_recv_gen(root->gen);
 		if (status < 0)
 			return JSTR_RET_ERR;
 		if (status != 0)
 			return JSTR_RET_ERR;
+		const unsigned long ack_epoch = pipeline_root_epoch();
+		unsigned int ack_spin = 0;
+		for (size_t w = 0; w < P.worker_count; ++w)
+			while (atomic_load_explicit(&P.workers[w].exited_epoch, memory_order_acquire) < ack_epoch)
+				spsc_backoff(&ack_spin);
 		return atomic_load_explicit(&root->ftw_ret, memory_order_acquire);
 	}
 	if (jstr_unlikely(spsc_chan_send(&P.cmd, root) != 0))
@@ -582,6 +596,10 @@ pipeline_run(root_ctx_ty *R root)
 		else
 			spsc_backoff(&spin);
 	}
+	const unsigned long epoch = pipeline_root_epoch();
+	for (size_t w = 0; w < P.worker_count; ++w)
+		while (atomic_load_explicit(&P.workers[w].exited_epoch, memory_order_acquire) < epoch)
+			spsc_backoff(&spin);
 	FAR_ASSERT(eos >= 1);
 	FAR_ASSERT(data_results == atomic_load_explicit(&root->total, memory_order_acquire));
 	FAR_ASSERT(atomic_load_explicit(&root->workers_done, memory_order_acquire) >= P.worker_count);

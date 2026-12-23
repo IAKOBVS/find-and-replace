@@ -786,6 +786,7 @@ process_thread(void *arg)
 			atomic_fetch_add_explicit(&root->jobs_done, 1, memory_order_acq_rel);
 			maybe_send_eos(root, worker);
 		}
+		atomic_store_explicit(&P.workers[worker].exited_epoch, epoch, memory_order_release);
 	}
 	if (buf != NULL)
 		jstr_free_j(buf);

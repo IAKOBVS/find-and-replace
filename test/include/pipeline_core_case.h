@@ -190,7 +190,7 @@ run_round(size_t round, size_t workers, jstr_twoway_ty *twoway)
 	pipeline_set_workers(workers);
 	if (pipeline_start() != 0)
 		goto cleanup;
-	if (pipeline_ui_ack_send(0) != 0 || pipeline_ui_ack_recv() != 0) {
+	if (pipeline_ui_ack_send(0, 0) != 0 || pipeline_ui_ack_recv() != 0) {
 		pipeline_shutdown();
 		goto cleanup;
 	}

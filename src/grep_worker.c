@@ -72,6 +72,8 @@ static _Thread_local grep_lines_ty *retire_cur;
 static _Thread_local size_t retire_at;
 
 static void batch_discard(void);
+static void cfg_free(grep_cfg_ty *cfg);
+static grep_cfg_ty *cfg_drain_latest(void);
 
 /**
  * @anchor spec_cfg_clear
@@ -193,6 +195,71 @@ cfg_accept(const char *R fname, size_t fname_len)
 	if (C.have_exc && jstr_re_match_len(&C.exc_re, base, base_len, 0) == JSTR_RE_RET_NOERROR)
 		return 0;
 	return 1;
+}
+
+/**
+ * @anchor spec_cfg_free
+ * @brief Free one D configuration message and its owned strings.
+ *
+ * @details This function is part of the grep_worker.c contract. It reads only
+ *          the inputs named below and writes only the documented outputs.
+ *          All pointer inputs must remain valid for the call duration.
+ *          Failures never leave a partially published queue item, file, or result.
+ * @pre The owning module is initialized and all documented preconditions hold.
+ * @param cfg configuration message to release.
+ * @post On success, all documented outputs, ownership transfers, and counters are updated;
+ *       on failure, the caller retains ownership of caller-owned inputs.
+ * @par Side Effects:
+ *   Only the objects, queues, files, and global state named in the owning contract are modified.
+ * @par Threading and Reentrancy:
+ *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static void
+cfg_free(grep_cfg_ty *cfg)
+{
+	free(cfg->find);
+	free(cfg->files);
+	free(cfg->include);
+	free(cfg->exclude);
+	free(cfg);
+}
+
+/**
+ * @anchor spec_cfg_drain_latest
+ * @brief Drain the D configuration queue, keeping only the newest snapshot.
+ *
+ * @details Every queued snapshot triggers a full rescan of the cached tree, but
+ *          only the newest one can affect what the UI displays: older
+ *          generations are discarded by Stage C anyway. Coalescing drops the
+ *          superseded snapshots before they cost a rescan. A STOP snapshot is
+ *          terminal and is never replaced by a later message.
+ * @pre The owning module is initialized and all documented preconditions hold.
+ * @return The newest queued configuration, or `NULL` when the queue is empty.
+ *         The caller owns the returned message.
+ * @post Superseded queued messages are freed.
+ * @par Side Effects:
+ *   Consumes the D configuration queue.
+ * @par Threading and Reentrancy:
+ *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static grep_cfg_ty *
+cfg_drain_latest(void)
+{
+	grep_cfg_ty *latest = pipeline_grep_cfg_try_recv(d_worker);
+	if (latest == NULL)
+		return NULL;
+	grep_cfg_ty *next;
+	while ((next = pipeline_grep_cfg_try_recv(d_worker)) != NULL) {
+		if (latest->kind == GREP_CFG_STOP) {
+			cfg_free(next);
+			continue;
+		}
+		cfg_free(latest);
+		latest = next;
+	}
+	return latest;
 }
 
 /**
@@ -364,6 +431,69 @@ send_one_match(const char *R fname, size_t fname_len, size_t line,
 }
 
 /**
+ * @anchor spec_scan_content_fixed
+ * @brief Scan one cached file for a fixed string with a single buffer pass.
+ *
+ * @details Runs the Two-Way matcher once over the whole cached buffer instead
+ *          of once per line, then resolves the line bounds and line number only
+ *          for a hit. A hit that contains a newline is rejected, so matches
+ *          never span lines (the per-line contract), and only the first match
+ *          of a line is emitted.
+ * @pre C holds a compiled fixed-string configuration (find_len > 0, no regex).
+ * @param fname file name.
+ * @param fname_len FNAME byte length.
+ * @param buf cached file content.
+ * @post Matching records are queued exactly as the per-line scan would queue them.
+ * @par Side Effects:
+ *   Consumes the match limit, appends to the D batch, may publish messages.
+ * @par Threading and Reentrancy:
+ *   Stage D only.
+ * @note Behavior is defined by current implementation contracts and checked error paths.
+ */
+static void
+scan_content_fixed(const char *R fname, size_t fname_len, const jstr_ty *R buf)
+{
+	if (buf->size == 0)
+		return;
+	const char *const d = buf->data;
+	const char *const end = d + buf->size;
+	const char *p = d;
+	const char *count_from = d;
+	size_t line = 1;
+	int first = 1;
+	while (p < end) {
+		const char *const hit = (const char *)jstr_memmem_exec(&C.twoway, p, (size_t)(end - p), C.find, C.find_len);
+		if (hit == NULL)
+			break;
+		if (memchr(hit, '\n', C.find_len) != NULL) {
+			p = hit + 1;
+			continue;
+		}
+		const char *const prev_nl = jstr_memrchr(d, '\n', (size_t)(hit - d));
+		const char *const ls = prev_nl != NULL ? prev_nl + 1 : d;
+		if (ls > count_from) {
+			const char *q = count_from;
+			while ((q = (const char *)memchr(q, '\n', (size_t)(ls - q))) != NULL) {
+				++line;
+				++q;
+			}
+			count_from = ls;
+		}
+		const char *const after = hit + C.find_len;
+		const char *const nl = (const char *)memchr(after, '\n', (size_t)(end - after));
+		const char *const le = nl != NULL ? nl : end;
+		if (sent_matches >= C.limit)
+			return;
+		send_one_match(fname, fname_len, line, ls, (size_t)(le - ls), (size_t)(hit - ls), C.find_len, first);
+		++sent_matches;
+		first = 0;
+		if (C.limit != (size_t)-1)
+			batch_flush();
+		p = le < end ? le + 1 : end;
+	}
+}
+
+/**
  * @anchor spec_scan_content
  * @brief Scan one cached file and emit matching lines.
  *
@@ -388,6 +518,10 @@ scan_content(const char *R fname, size_t fname_len, const jstr_ty *R buf)
 {
 	if (!C.ready || !cfg_accept(fname, fname_len))
 		return;
+	if (C.find_len > 0 && !C.use_regex) {
+		scan_content_fixed(fname, fname_len, buf);
+		return;
+	}
 	const char *d = buf->data;
 	const size_t n = buf->size;
 	const char *p = d;
@@ -403,19 +537,12 @@ scan_content(const char *R fname, size_t fname_len, const jstr_ty *R buf)
 		size_t mlen = 0;
 		if (C.find_len == 0) {
 			matched = 1;
-		} else if (C.use_regex) {
+		} else {
 			regmatch_t rm = { 0 };
 			matched = (jstr_re_search_len(&C.regex, line_data, line_len, &rm, C.eflags) == JSTR_RE_RET_NOERROR);
 			if (matched) {
 				moff = (size_t)rm.rm_so;
 				mlen = (size_t)(rm.rm_eo - rm.rm_so);
-			}
-		} else {
-			const char *hit = (const char *)jstr_memmem_exec(&C.twoway, p, line_len, C.find, C.find_len);
-			if (hit != NULL) {
-				matched = 1;
-				moff = (size_t)(hit - p);
-				mlen = C.find_len;
 			}
 		}
 		if (matched) {
@@ -742,7 +869,7 @@ grep_worker_thread(void *arg)
 	for (;;) {
 		int did = 0;
 		grep_cfg_ty *cfg;
-		while ((cfg = pipeline_grep_cfg_try_recv(d_worker)) != NULL) {
+		while ((cfg = cfg_drain_latest()) != NULL) {
 			const int full = cfg->kind == GREP_CFG_FULL;
 			const int stop = cfg->kind == GREP_CFG_STOP;
 			if (stop) {

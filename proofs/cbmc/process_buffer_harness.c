@@ -16,6 +16,7 @@
  *   P4 on success *out_changed == the number of replacements.
  * --bounds-check/--pointer-check prove every access stays in the object.
  */
+#include "cprover_stubs.h"
 #include "src/process.c"
 
 global_ty G;
